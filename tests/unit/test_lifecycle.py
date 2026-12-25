@@ -29,6 +29,16 @@ def test_the_monitoring_is_there_when_a_copy_does_not_come(monkeypatch: pytest.M
     assert started == ["store", "servers", "monitoring"]
 
 
+def test_nobody_has_to_make_room_for_a_lab_that_is_not_there(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(_: float) -> None:
+        raise LabError("Close something that uses 0.5 GiB")
+
+    monkeypatch.setattr(room, "check", refuse)
+    monkeypatch.setattr(servers, "exist", lambda: False)
+    with pytest.raises(LabError, match="There are no servers yet"):
+        lifecycle.start()
+
+
 def test_nobody_is_told_that_less_than_nothing_is_free_again(monkeypatch: pytest.MonkeyPatch) -> None:
     """The lab was off already, and `make stop` said "-0.0 GiB of memory are free again"."""
     available = iter([10 * room.GIB, 9 * room.GIB])

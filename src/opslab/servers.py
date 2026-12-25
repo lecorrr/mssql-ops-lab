@@ -139,6 +139,18 @@ def exist() -> bool:
     return bool(shell.compose("ps", "--all", "--quiet", *(server.name for server in lab.SERVERS)).strip())
 
 
+def expect_there() -> None:
+    if not exist():
+        raise LabError("There are no servers yet. Build the lab with: make up")
+
+
+def expect_running() -> None:
+    """One is enough. Without this a command blames the first thing that it misses, such as a file with passwords."""
+    if not shell.compose("ps", "--quiet", "--status", "running", *(server.name for server in lab.SERVERS)).strip():
+        expect_there()
+        raise LabError("The servers are switched off. Start them with: make start")
+
+
 def destroy(names: list[str]) -> None:
     """Throws servers away together with their disks. Those that are gone already are no problem."""
     containers = shell.compose("ps", "--all", "--quiet", *names).split()

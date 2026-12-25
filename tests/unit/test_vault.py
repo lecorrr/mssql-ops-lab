@@ -82,6 +82,11 @@ def test_a_certificate_that_runs_out_is_named(made: Path) -> None:
     assert f"sql1 until {ends:%d %B %Y}" in vault.expiring(days_left + 1, made)
 
 
+def test_a_certificate_that_is_missing_is_named(tmp_path: Path) -> None:
+    with pytest.raises(LabError, match=r"sql1\.crt is missing"):
+        vault.expiring(folder=tmp_path)
+
+
 def test_a_missing_password_is_added_and_the_others_stay(made: Path, tmp_path: Path) -> None:
     folder = tmp_path / "secrets"
     folder.mkdir()

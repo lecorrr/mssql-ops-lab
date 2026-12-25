@@ -30,6 +30,7 @@ from opslab import (
     rebuild,
     replication,
     room,
+    servers,
     shell,
     sql,
     ssis,
@@ -46,6 +47,11 @@ REPLICAS = [replica.name for replica in lab.REPLICAS]
 CHANGING = {
     "up", "start", "stop", "purge", "servers", "load", "drill", "case", "move", "patch", "replicate", "replace",
     "recover",
+}  # fmt: skip
+# `recover` asks for itself, because it is for the day on which servers are switched off or gone.
+ASKING = {
+    "status", "verify", "sell", "drill", "case", "sql", "shell", "move", "patch", "prune", "explain", "replicate",
+    "replace", "load",
 }  # fmt: skip
 type Command = Callable[[argparse.Namespace], None]
 type Add = Callable[[str, Command, str], argparse.ArgumentParser]
@@ -165,6 +171,7 @@ def _replicate(_: argparse.Namespace) -> None:
 
 
 def _recover_alone(arguments: argparse.Namespace) -> None:
+    servers.expect_running()
     others = " and ".join(name for name in REPLICAS if name != arguments.server)
     console.say(
         f"{arguments.server} will work without the others. If they come back by themselves, there are two primaries."
@@ -176,6 +183,7 @@ def _recover_alone(arguments: argparse.Namespace) -> None:
 
 
 def _recover_three(arguments: argparse.Namespace) -> None:
+    servers.expect_there()
     others = " and ".join(name for name in REPLICAS if name != arguments.server)
     console.say(f"This deletes the databases of the group on {others}, and copies those of {arguments.server} there.")
     console.confirm("Type yes to go on: ", "yes")
@@ -388,15 +396,27 @@ def _times(text: str) -> int:
     return value
 
 
+def only_lists(parsed: argparse.Namespace) -> bool:
+    """`drill` and `case` without a name."""
+    return getattr(parsed, "name", "") is None
+
+
 def changes_the_lab(parsed: argparse.Namespace) -> bool:
-    """Without a name, `drill` and `case` only list what there is."""
-    return parsed.command in CHANGING and getattr(parsed, "name", "") is not None
+    return parsed.command in CHANGING and not only_lists(parsed)
+
+
+def asks_the_servers(parsed: argparse.Namespace) -> bool:
+    """The instance for large databases is no part of the lab, and can be there without it."""
+    elsewhere = getattr(parsed, "server", None) == lab.BIG.name
+    return parsed.command in ASKING and not only_lists(parsed) and not elsewhere
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
     parsed = parser().parse_args(arguments)
     try:
         with turn.take(parsed.command) if changes_the_lab(parsed) else contextlib.nullcontext():
+            if asks_the_servers(parsed):
+                servers.expect_running()
             parsed.run(parsed)
     except LabError as error:
         console.warn(f"{parsed.command}: {error}")

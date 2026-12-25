@@ -73,16 +73,23 @@ def expiring(within_days: int = DAYS_WARNING, folder: Path = lab.SECRETS) -> lis
     limit = dt.datetime.now(tz=dt.UTC) + dt.timedelta(days=within_days)
     found = []
     for machine in (*lab.SERVERS, lab.STORE):
-        certificate = x509.load_pem_x509_certificate((folder / "pki" / f"{machine.name}.crt").read_bytes())
+        path = folder / "pki" / f"{machine.name}.crt"
+        _expect(path)
+        certificate = x509.load_pem_x509_certificate(path.read_bytes())
         if certificate.not_valid_after_utc < limit:
             found.append(f"{machine.name} until {certificate.not_valid_after_utc:%d %B %Y}")
     return found
 
 
+def _expect(path: Path) -> None:
+    """Whoever makes new passwords for a lab that is there cannot get into its servers or open its backups."""
+    if not path.exists():
+        raise LabError(f"{path} is missing. Bring your copy of it back, or make a new one for a new lab: make secrets")
+
+
 def load(folder: Path = lab.SECRETS) -> dict[str, Any]:
     path = folder / "lab.yml"
-    if not path.exists():
-        raise LabError(f"{path} is missing. Make it with: make secrets")
+    _expect(path)
     content = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(content, dict) or missing_passwords(content):
         raise LabError(f"{path} is not complete. Add what is missing with: make secrets")

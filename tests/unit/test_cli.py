@@ -7,14 +7,22 @@ from pathlib import Path
 
 import pytest
 
-from opslab import cli, console, drills, history, lifecycle, pruning, rebuild, store, turn
+from opslab import cli, console, drills, history, lifecycle, pruning, rebuild, shell, store, turn
 from opslab.errors import LabError
 
 
 @pytest.fixture(autouse=True)
-def _a_turn_of_its_own(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def _a_lab_of_its_own(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """These tests run beside each other, and maybe beside a lab that is in use."""
     monkeypatch.setattr(turn, "NOTE", tmp_path / "lock")
+    _containers(monkeypatch, running=True)
+
+
+def _containers(monkeypatch: pytest.MonkeyPatch, *, running: bool, there: bool = True) -> None:
+    """What Docker says about the servers."""
+    monkeypatch.setattr(
+        shell, "compose", lambda *asked: "a container" if running or (there and "--all" in asked) else ""
+    )
 
 
 @pytest.mark.parametrize(
@@ -86,21 +94,54 @@ def test_two_commands_do_not_change_the_lab_at_the_same_time(
     assert done == ["start"]
 
 
+# Every command: does it change the lab, so that it has to wait for its turn? Does it need servers that run?
+COMMANDS = [
+    ("up", True, False), ("start", True, False), ("stop", True, False), ("purge", True, False),
+    ("servers", True, False), ("recover alone sql3", True, False), ("recover three sql3", True, False),
+    ("recover from-store", True, False),
+    ("load", True, True), ("drill power-cut", True, True), ("case sniffing", True, True), ("move", True, True),
+    ("patch", True, True), ("replicate", True, True), ("replace sql2", True, True),
+    ("sell", False, True), ("status", False, True), ("verify", False, True), ("sql sql1", False, True),
+    ("shell sql1", False, True), ("prune", False, True), ("explain", False, True),
+    ("drill", False, False), ("case", False, False), ("big", False, False), ("sql big", False, False),
+    ("shell big", False, False), ("packages", False, False), ("secrets", False, False), ("ssis", False, False),
+    ("dashboards", False, False), ("numbers", False, False),
+]  # fmt: skip
+
+
 @pytest.mark.parametrize(
-    ("arguments", "changes"),
+    ("typed", "changes", "asks"), COMMANDS, ids=lambda value: value if isinstance(value, str) else ""
+)
+def test_who_waits_for_a_turn_and_who_needs_the_servers(typed: str, changes: bool, asks: bool) -> None:
+    parsed = cli.parser().parse_args(typed.split())
+    assert (cli.changes_the_lab(parsed), cli.asks_the_servers(parsed)) == (changes, asks)
+
+
+def test_no_command_is_missing_in_that_list() -> None:
+    usage = cli.parser().format_usage()
+    known = usage[usage.index("{") + 1 : usage.index("}")].replace("\n", "").replace(" ", "").split(",")
+    assert {typed.split()[0] for typed, _, _ in COMMANDS} == set(known)
+
+
+@pytest.mark.parametrize(
+    ("typed", "there", "said"),
     [
-        (["up"], True), (["start"], True), (["stop"], True), (["purge"], True), (["servers"], True), (["load"], True),
-        (["drill"], False), (["drill", "power-cut"], True), (["case"], False), (["case", "sniffing"], True),
-        (["move"], True), (["patch"], True), (["replicate"], True), (["replace", "sql2"], True),
-        (["recover", "alone", "sql3"], True), (["recover", "three", "sql3"], True), (["recover", "from-store"], True),
-        (["sell"], False), (["big"], False), (["status"], False), (["verify"], False), (["sql", "sql1"], False),
-        (["shell", "sql1"], False), (["prune"], False), (["explain"], False), (["packages"], False),
-        (["secrets"], False), (["ssis"], False), (["dashboards"], False), (["numbers"], False),
+        ("verify", False, "There are no servers yet. Build the lab with: make up"),
+        ("verify", True, "The servers are switched off. Start them with: make start"),
+        ("recover alone sql3", False, "There are no servers yet"),
+        ("recover alone sql3", True, "The servers are switched off"),
+        ("recover three sql3", False, "There are no servers yet"),
+        ("recover three sql3", True, "Nobody is here to answer"),  # it starts them itself
     ],
-    ids=lambda value: " ".join(value) if isinstance(value, list) else "",
-)  # fmt: skip
-def test_who_has_to_wait_for_a_turn(arguments: list[str], changes: bool) -> None:
-    assert cli.changes_the_lab(cli.parser().parse_args(arguments)) == changes
+)
+def test_without_servers_a_command_says_what_to_do(
+    typed: str, there: bool, said: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """On a computer without the lab `make verify` found nine promises broken, and ended with a traceback."""
+    _containers(monkeypatch, running=False, there=there)
+    command, *more = typed.split()
+    assert cli.main([command, *more]) == 1
+    assert capsys.readouterr().err.startswith(f"{command}: {said}")
 
 
 @pytest.mark.parametrize("answer", ["", "y", "YES", "no"])

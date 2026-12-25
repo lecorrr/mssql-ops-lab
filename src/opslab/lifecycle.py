@@ -30,9 +30,8 @@ class Freed:
 
 def start() -> None:
     """Starts what `stop` has stopped, and comes back when all three replicas have everything again."""
+    servers.expect_there()
     room.check(room.GOES_ON_GIB)
-    if not servers.exist():
-        raise LabError("There are no servers yet. Build the lab with: make up")
     store.start()
     servers.start([server.name for server in lab.SERVERS])
     console.step(f"{cluster.wait_for_primary(timeout_s=300)} is the primary")
