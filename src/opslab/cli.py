@@ -13,6 +13,7 @@ from opslab import (
     console,
     dashboards,
     databases,
+    drills,
     explain,
     group,
     history,
@@ -204,6 +205,18 @@ def _sell(arguments: argparse.Namespace) -> None:
     console.say(f"{report}. Lost: {len(cashiers.missing(report.sales))}")
 
 
+def _drill(arguments: argparse.Namespace) -> None:
+    if arguments.name is None:
+        console.table(("drill", "what happens"), [(name, drills.title(name)) for name in drills.DRILLS])
+        return
+    for name in drills.DRILLS if arguments.name == "all" else [arguments.name]:
+        console.say(f"\n{name}: {drills.title(name)}")
+        runs = [story.measured for story in drills.run(name, arguments.times)]
+        header = ("measured", *(f"run {number}" for number in range(1, len(runs) + 1)))
+        every = dict.fromkeys(what for run in runs for what in run)
+        console.table(header, [(what, *(run.get(what, "") for run in runs)) for what in every])
+
+
 def _patch(arguments: argparse.Namespace) -> None:
     patch.roll(install.build_in_use() if arguments.to == "same" else arguments.to)
 
@@ -262,6 +275,9 @@ def _to_try(add: Add) -> None:
     command = add("sell", _sell, "let cashiers sell through the listener")
     command.add_argument("--minutes", type=_positive, default=10.0)
     command.add_argument("--per-second", type=_positive, default=20.0, metavar="SALES")
+    command = add("drill", _drill, "break something on purpose, repair it and measure; without a name: list the drills")
+    command.add_argument("name", nargs="?", choices=[*drills.DRILLS, "all"])
+    command.add_argument("--times", type=_times, default=1, metavar="N", help="one run alone can be a lucky one")
 
 
 def _every_day(add: Add) -> None:
@@ -327,6 +343,13 @@ def _positive(text: str) -> float:
     value = float(text)
     if not 0 < value < 10_000:
         raise argparse.ArgumentTypeError(f"{text} is not a number between 0 and 10,000")
+    return value
+
+
+def _times(text: str) -> int:
+    value = int(text)
+    if not 1 <= value <= 20:
+        raise argparse.ArgumentTypeError(f"{text} is not a whole number from 1 to 20")
     return value
 
 
