@@ -31,6 +31,7 @@ uv run opslab status
 | What | Page |
 |---|---|
 | The cluster would not fail over, or to one server only | [primary-pinned](primary-pinned.md) |
+| Settings differ from the repository | [settings-changed](settings-changed.md) |
 
 ## Planned work
 
