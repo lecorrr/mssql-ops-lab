@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from opslab import (
     __version__,
     console,
+    explain,
     history,
     packages,
     pruning,
@@ -53,6 +54,11 @@ def _prune(_: argparse.Namespace) -> None:
     if result.deleted:
         console.step("the store gives the room back to the disk, and that can take some minutes")
         store.give_room_back()
+
+
+def _explain(arguments: argparse.Namespace) -> None:
+    header, rows = explain.fields(arguments.table) if arguments.table else explain.objects()
+    console.table(header, rows)
 
 
 def parser() -> argparse.ArgumentParser:
