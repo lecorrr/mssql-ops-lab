@@ -216,6 +216,34 @@ services:
       <<: *health
       test: ["CMD", "/mailpit", "readyz"]
 
+  # Everything on it comes from files here, so what it keeps is only in memory.
+  grafana:
+    <<: *watcher
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/admin_password
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /srv/dashboards/overview.json
+      # There is no way out of this network, so there is nobody to ask.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_LOG_LEVEL: warn
+    tmpfs: ["/var/lib/grafana:uid=472,gid=0", /tmp]
+    mem_limit: 512m
+    memswap_limit: 512m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.40" } }
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/srv/dashboards:ro
+      - ./secrets/monitoring/grafana_admin:/run/secrets/admin_password:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+
   # Not a service: `opslab` runs it for each database and server, and it is gone afterwards.
   migrate:
     <<: *service

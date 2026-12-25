@@ -10,6 +10,7 @@ from opslab import (
     __version__,
     cashiers,
     console,
+    dashboards,
     databases,
     explain,
     history,
@@ -159,6 +160,10 @@ def _ssis(_: argparse.Namespace) -> None:
     console.say("\n".join(ssis.write_all()))
 
 
+def _dashboards(_: argparse.Namespace) -> None:
+    console.say("\n".join(dashboards.write_all()))
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="opslab", description=__doc__)
     top.add_argument("--version", action="version", version=f"mssql-ops-lab {__version__}")
@@ -218,6 +223,7 @@ def _to_build(add: Add) -> None:
     command.add_argument("--renew", action="store_true", help="also new certificates for the servers and the store")
     add("servers", _servers, "start the servers and give all of them their settings, logins and jobs")
     add("ssis", _ssis, "write the packages of Integration Services to ssis/")
+    add("dashboards", _dashboards, "write Grafana's dashboards to monitoring/")
 
 
 def _add_scale(command: argparse.ArgumentParser) -> None:

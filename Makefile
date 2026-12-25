@@ -57,6 +57,7 @@ explain:
 
 generate:
 	$(OPSLAB) ssis
+	$(OPSLAB) dashboards
 
 lint:
 	uv run --locked ruff format --check .
