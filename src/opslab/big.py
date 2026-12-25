@@ -106,8 +106,12 @@ def _load(gigabytes: float) -> tuple[int, float]:
         with sql.connect(lab.BIG.name, DATABASE, timeout_s=36_000) as session:
             session.script(FOLDER / "month.sql", {"MONTH": month, "CHUNKS": str(chunks), "AT_ONCE": str(at_once)})
 
-    with ThreadPoolExecutor(max_workers=min(os.cpu_count() or 1, 8)) as pool:
+    pool = ThreadPoolExecutor(max_workers=min(os.cpu_count() or 1, 8))
+    try:
         list(pool.map(fill, MONTHS))
+    finally:
+        # After Ctrl+C nobody waits for months that are half full. The server goes away, and their connections with it.
+        pool.shutdown(wait=False, cancel_futures=True)
     with sql.connect(lab.BIG.name, DATABASE) as session:
         size = session.value("SELECT SUM(used_page_count) / 131072.0 AS gib FROM sys.dm_db_partition_stats")
     return chunks * at_once * len(MONTHS), float(size)

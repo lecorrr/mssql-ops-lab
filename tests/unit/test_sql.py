@@ -1,5 +1,11 @@
 """Scripts are cut into batches the way sqlcmd does it, and an error keeps the number that SQL Server gave it."""
 
+import contextlib
+import signal
+import socket
+import threading
+from types import SimpleNamespace
+
 import pymssql
 import pytest
 from pymssql import _mssql
@@ -65,3 +71,24 @@ def test_a_connection_that_dies_at_the_end_of_the_login_is_an_error_like_any_oth
     with pytest.raises(sql.SqlError, match="Unexpected EOF from the server") as error, sql.connect("sql1"):
         pytest.fail("there is no connection")
     assert error.value.number == 20017
+
+
+def test_an_interrupted_statement_is_hung_up() -> None:
+    """The driver waits in C, and loses what is raised in its callback. `make up` went on for five minutes that way."""
+    ours, theirs = socket.socketpair()
+    ours.settimeout(5)
+
+    class Cursor:
+        description = None
+
+        def execute(self, _: str) -> None:
+            with contextlib.suppress(KeyboardInterrupt):  # as the driver does it
+                signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
+            assert ours.recv(1) == b"", "nobody has hung up"
+            raise pymssql.OperationalError(20004, b"Read from the server failed")
+
+    connection = SimpleNamespace(
+        cursor=lambda: contextlib.nullcontext(Cursor()), _conn=SimpleNamespace(set_msghandler=lambda _: None)
+    )
+    with ours, theirs, pytest.raises(KeyboardInterrupt):
+        sql.Session(connection, ours.fileno()).run("WAITFOR DELAY '01:00:00'")

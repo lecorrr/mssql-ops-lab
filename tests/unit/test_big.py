@@ -1,8 +1,12 @@
 """The instance for the large database takes six gigabytes of memory, so it must not stay behind."""
 
+import contextlib
+import threading
+from types import SimpleNamespace
+
 import pytest
 
-from opslab import big, install, lab, room, servers, vault
+from opslab import big, install, lab, room, servers, sql, vault
 from opslab.errors import LabError
 
 
@@ -23,3 +27,23 @@ def test_a_server_that_could_not_be_installed_goes_away_too(monkeypatch: pytest.
     with pytest.raises(LabError, match="no packages"):
         big.run(20, lambda _: None, keep=keep)
     assert steps == ["48 GiB of disk", "start big", *([] if keep else ["destroy big"])]
+
+
+def test_nobody_waits_for_a_month_that_is_half_full(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With 120 GB a month takes a quarter of an hour, and Ctrl+C had to wait for all that were being filled."""
+    gone = threading.Event()
+    waited_for: list[str] = []
+
+    def script(path: object, variables: dict[str, str] | None = None) -> None:
+        if variables and variables["MONTH"] == big.MONTHS[0]:
+            raise KeyboardInterrupt
+        if variables:
+            gone.wait(2)
+            waited_for.append(variables["MONTH"])
+
+    session = SimpleNamespace(run=lambda _: None, script=script)
+    monkeypatch.setattr(sql, "connect", lambda *_, **__: contextlib.nullcontext(session))
+    with pytest.raises(KeyboardInterrupt):
+        big._load(1)
+    assert waited_for == []
+    gone.set()

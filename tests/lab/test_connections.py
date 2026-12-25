@@ -1,10 +1,14 @@
 """The connection to SQL Server that everything else here is built on."""
 
+import signal
+import subprocess
+import sys
+import uuid
 from collections.abc import Iterator
 
 import pytest
 
-from opslab import lab, sql
+from opslab import lab, monitoring, sql
 from opslab.errors import LabError
 
 
@@ -44,3 +48,27 @@ def test_messages_of_the_server_are_kept(session: sql.Session) -> None:
 def test_value_wants_exactly_one_row(session: sql.Session) -> None:
     with pytest.raises(LabError, match="Expected one row and got 0"):
         session.value("SELECT 1 AS one WHERE 1 = 0")
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        "RAISERROR('one more', 0, 1) WITH NOWAIT; WAITFOR DELAY '00:00:00.100'",  # each message comes to the program
+        "SET @Number += 1",  # and here nothing does
+    ],
+)
+def test_ctrl_c_ends_a_statement_here_and_on_the_server(session: sql.Session, work: str) -> None:
+    name = f"interrupted {uuid.uuid4().hex[:8]}"
+    program = f"""
+from opslab import sql
+with sql.connect({lab.RECOVERY.name!r}, name={name!r}) as session:
+    session.run("DECLARE @Number bigint = 0; WHILE 1 = 1 BEGIN {work}; END")
+"""
+    works = "SELECT COUNT(*) AS n FROM sys.dm_exec_sessions WHERE program_name = %s AND status = 'running'"
+    with subprocess.Popen([sys.executable, "-c", program], stderr=subprocess.PIPE, text=True) as running:
+        monitoring.wait_for("the statement", lambda: session.value(works, (name,)) == 1, timeout_s=10, every_s=0.2)
+        running.send_signal(signal.SIGINT)
+        _, errors = running.communicate(timeout=5)
+    assert errors.splitlines()[-1] == "KeyboardInterrupt"
+    assert "Exception ignored" not in errors
+    monitoring.wait_for("its end", lambda: session.value(works, (name,)) == 0, timeout_s=10, every_s=0.2)
