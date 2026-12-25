@@ -177,6 +177,17 @@ def _recover_three(arguments: argparse.Namespace) -> None:
     console.step("all three replicas have everything again")
 
 
+def _recover_from_store(_: argparse.Namespace) -> None:
+    console.say(
+        "This throws away sql1, sql2 and sql3 with whatever is still on their disks, and restores the last backups."
+    )
+    console.confirm("Type yes to go on: ", "yes")
+    rebuild.from_the_store(console.step)
+    rebuild.fill_the_group(lab.GROUP_DATABASES)
+    console.step("all three replicas have everything again")
+    rebuild.connect_the_others(console.step)
+
+
 def _sell(arguments: argparse.Namespace) -> None:
     """Something to look at on the dashboards."""
     crew = cashiers.Crew(per_second=arguments.per_second)
@@ -277,6 +288,7 @@ def _to_repair(add: Add) -> None:
     way.set_defaults(run=_recover_three)
     way.add_argument("server", choices=REPLICAS)
     way = ways.add_parser("from-store", help="all three are lost: new servers, and the databases from their backups")
+    way.set_defaults(run=_recover_from_store)
 
 
 def _to_build(add: Add) -> None:

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from opslab import databases, group, install, lab, packages, rebuild, servers, shell, sql, store
+from opslab import databases, group, install, lab, packages, rebuild, replication, servers, shell, sql, store
 from opslab.errors import LabError
 
 NAMES = ("service", "trade")
@@ -168,6 +168,35 @@ def test_nobody_goes_on_alone_while_another_server_answers(monkeypatch: pytest.M
     assert orders == []
 
 
+def test_without_the_recovery_server_the_last_step_says_what_is_missing(
+    monkeypatch: pytest.MonkeyPatch, done: list[str]
+) -> None:
+    """All four servers were lost. By then the shops can sell, and nobody should think that all of it has failed."""
+    _open_databases(monkeypatch, {"sql1": {}})
+    with pytest.raises(LabError, match=r"^People can work again\. .*opslab replace sql4"):
+        rebuild.connect_the_others(done.append)
+    assert done == []
+
+
+def test_with_the_recovery_server_the_website_gets_its_copy_again(
+    monkeypatch: pytest.MonkeyPatch, done: list[str]
+) -> None:
+    def far_enough() -> None:
+        raise InterruptedError
+
+    _open_databases(monkeypatch, {lab.RECOVERY.name: {}})
+    monkeypatch.setattr(replication, "start_over", far_enough)
+    with pytest.raises(InterruptedError):
+        rebuild.connect_the_others(done.append)
+
+
+def test_the_primary_is_not_replaced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(packages, "fetch_missing", lambda: None)
+    monkeypatch.setattr(group, "primary", lambda: "sql1")
+    with pytest.raises(LabError, match=r"^sql1 is the primary\."):
+        rebuild.replace("sql1", lambda _: None)
+
+
 def test_what_the_old_server_was_getting_is_forgotten_before_a_new_one_comes(monkeypatch: pytest.MonkeyPatch) -> None:
     """The primary was still waiting for the end of a copy, and so the new server got nothing at all."""
     steps: list[str] = []
@@ -191,6 +220,40 @@ def test_what_the_old_server_was_getting_is_forgotten_before_a_new_one_comes(mon
         "forget the copies for sql2",
         "start sql2",
         "install the replicas",
+    ]
+
+
+@pytest.mark.parametrize("is_known", [True, False])
+def test_after_the_worst_day_the_servers_are_not_older_than_the_backups(
+    monkeypatch: pytest.MonkeyPatch, is_known: bool
+) -> None:
+    """With all four gone nobody could say which build had been running, and they came back with the oldest one."""
+    oldest, newest = install.BUILDS[0], install.BUILDS[-1]
+
+    def build_of(server: str) -> str:
+        if server == lab.RECOVERY.name and is_known:
+            return oldest
+        raise sql.SqlError(20009, "nobody answers")
+
+    steps: list[str] = []
+
+    def installed(*, limit: str, engine_build: str) -> None:
+        steps.append(f"install {engine_build} on the {limit}")
+        raise InterruptedError  # far enough
+
+    monkeypatch.setattr(packages, "fetch_missing", lambda: steps.append("fetch the packages"))
+    monkeypatch.setattr(install, "build_of", build_of)
+    monkeypatch.setattr(servers, "destroy", lambda names: steps.append(f"destroy {' '.join(names)}"))
+    monkeypatch.setattr(servers, "start", lambda names: steps.append(f"start {' '.join(names)}"))
+    monkeypatch.setattr(install, "run", installed)
+    with pytest.raises(InterruptedError):
+        rebuild.from_the_store(lambda _: None)
+    build = oldest if is_known else newest
+    assert steps == [
+        "fetch the packages",
+        "destroy sql1 sql2 sql3",
+        "start sql1 sql2 sql3",
+        f"install {build} on the replicas",
     ]
 
 

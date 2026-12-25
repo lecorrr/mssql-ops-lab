@@ -6,10 +6,13 @@ never opened. They waited for something that needs the other two. So the databas
 """
 
 import contextlib
+import datetime as dt
+import json
 from collections.abc import Callable, Sequence
 
 from opslab import (
     backups,
+    catalog,
     cluster,
     databases,
     group,
@@ -196,6 +199,31 @@ def _replace_the_recovery_server(tell: Callable[[str], object]) -> None:
     connect_the_others(tell)
     backups.roll_delayed_copies()
     tell("the delayed copies are back")
+
+
+def from_the_store(tell: Callable[[str], object]) -> dict[str, dt.datetime]:
+    """Makes three new servers in place of the old ones and brings the group's databases back on the first of them.
+
+    All it needs is the store, secrets/ and this repository. Returns the moment that each database has reached. From
+    then on people can work, and fill_the_group gives the other two their copies.
+    """
+    packages.fetch_missing()
+    replicas = [replica.name for replica in lab.REPLICAS]
+    # If the recovery server is gone too, nobody knows which build made the backups. The newest one is never too old.
+    build = install.build_in_use(otherwise=install.BUILDS[-1])
+    servers.destroy(replicas)
+    servers.start(replicas)
+    tell("three new servers have an address and nothing else")
+    install.run(limit="replicas", engine_build=build)
+    databases.everywhere(databases.deploy_toolbox, lab.REPLICAS)
+    tell("SQL Server and the cluster are installed, and the group is empty")
+    with sql.connect(lab.LISTENER.name, databases.TOOLBOX, timeout_s=36_000) as session:
+        session.run("EXEC bak.SyncCatalog @Files = %s", (json.dumps(catalog.read()),))
+        reached = {
+            name: session.value("EXEC bak.RestoreLost @DatabaseName = %s", (name,)) for name in lab.GROUP_DATABASES
+        }
+    tell("the databases are back: " + ", ".join(f"{name} as it was at {at:%H:%M:%S}" for name, at in reached.items()))
+    return reached
 
 
 def connect_the_others(tell: Callable[[str], object]) -> None:
