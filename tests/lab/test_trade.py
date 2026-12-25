@@ -1,5 +1,6 @@
 """The trade system's database: what its tables are called, whether its books balance, and whether a sale is a sale."""
 
+import uuid
 from collections.abc import Iterator
 
 import pytest
@@ -57,3 +58,32 @@ def test_what_is_not_there_is_an_error(toolbox: sql.Session, call: str, number: 
     with pytest.raises(sql.SqlError) as error:
         toolbox.run(f"EXEC onec.{call}")
     assert error.value.number == number
+
+
+def test_totals_that_were_changed_by_hand_are_found(toolbox: sql.Session) -> None:
+    toolbox.run("EXEC onec.CheckTotals N'trade'")
+    # The error rolls all of this back.
+    with pytest.raises(sql.SqlError, match="_AccumRg70: 1") as error:
+        toolbox.run(
+            "BEGIN TRANSACTION;"
+            " UPDATE TOP (1) trade.dbo._AccumRgT74 SET _Fld73 += 1 WHERE _Period = '59991101';"
+            " EXEC onec.CheckTotals N'trade';"
+        )
+    assert error.value.number == 55094
+    toolbox.run("IF @@TRANCOUNT > 0 ROLLBACK")
+    toolbox.run("EXEC onec.CheckTotals N'trade'")
+
+
+def test_a_check_that_stops_in_the_middle_is_written_down_as_failed(toolbox: sql.Session) -> None:
+    """Its line in the log said 'running' for ever, which is only right for a server that went down meanwhile."""
+    name = f"half_{uuid.uuid4().hex[:8]}"
+    toolbox.run(f"CREATE DATABASE {name}")
+    try:
+        # The configuration says that this register has totals, and they are not there.
+        toolbox.run(f"SELECT FileName, BinaryData INTO {name}.dbo.Params FROM trade.dbo.Params")
+        toolbox.run(f"CREATE TABLE {name}.dbo._AccumRg70 (_RecordKind numeric(1, 0) NOT NULL)")
+        with pytest.raises(sql.SqlError):
+            toolbox.run("EXEC onec.CheckTotals %s", (name,))
+        assert toolbox.value("SELECT Outcome FROM ops.Run WHERE DatabaseName = %s", (name,)) == "failed"
+    finally:
+        toolbox.run(f"DROP DATABASE {name}")

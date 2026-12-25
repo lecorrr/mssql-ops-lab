@@ -188,3 +188,99 @@ BEGIN
     ORDER BY C.Position;
 END;
 GO
+-- A register keeps its present balance in a table of totals. The two must agree. They stop agreeing when somebody
+-- changes a table by hand, and from then on the program refuses sales of goods that are on the shelf, or sells what
+-- is not there. Finds every register of balances and compares them all. 1C recalculates totals itself ("Testing and
+-- fixing" in the designer), so nothing is corrected here.
+--
+-- Takes every number among a register's fields for a quantity and everything else for what the balance is kept by.
+CREATE OR ALTER PROCEDURE onec.CheckTotals
+    @DatabaseName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Execute nvarchar(300) = QUOTENAME(@DatabaseName) + N'.sys.sp_executesql', @RunId bigint, @Detail nvarchar(2048);
+    DECLARE @Register sysname, @Totals sysname, @Fields nvarchar(max), @Sums nvarchar(max), @Kept nvarchar(max);
+    DECLARE @Differs nvarchar(max), @Same nvarchar(max);
+    DECLARE @Sql nvarchar(max), @List nvarchar(max), @Rows int, @Wrong int = 0, @Checked int = 0;
+
+    CREATE TABLE #Number (Uuid nvarchar(36) NOT NULL, Kind nvarchar(40) NOT NULL, Number int NOT NULL);
+    CREATE TABLE #Column (TableName sysname NOT NULL, ColumnName sysname NOT NULL, IsNumber bit NOT NULL, Position int NOT NULL);
+
+    EXEC onec.ReadNumbers @DatabaseName = @DatabaseName, @List = @List OUTPUT;
+    INSERT INTO #Number (Uuid, Kind, Number) SELECT Uuid, Kind, Number FROM onec.Numbers(@List);
+    INSERT INTO #Column (TableName, ColumnName, IsNumber, Position)
+    EXEC @Execute N'
+        SELECT T.name, C.name, IIF(C.system_type_id = 108, 1, 0), C.column_id
+        FROM sys.tables AS T INNER JOIN sys.columns AS C ON C.object_id = T.object_id WHERE T.name LIKE N''[_]AccumRg%'';';
+
+    EXEC ops.StartRun @Task = N'totals of registers', @DatabaseName = @DatabaseName, @RunId = @RunId OUTPUT;
+    DECLARE Balance CURSOR LOCAL STATIC FOR
+        SELECT CONCAT(N'_AccumRg', R.Number), CONCAT(N'_AccumRgT', T.Number)
+        FROM #Number AS R
+        INNER JOIN #Number AS T ON T.Uuid = R.Uuid AND T.Kind = N'AccumRgT'
+        WHERE
+            R.Kind = N'AccumRg'
+            AND EXISTS (
+                SELECT 1 FROM #Column AS C WHERE C.TableName = CONCAT(N'_AccumRg', R.Number) AND C.ColumnName = N'_RecordKind'
+            );
+    -- An error in a statement that is put together here ends nothing by itself. Without the TRY the check would go on, and
+    -- write down that all is well.
+    BEGIN TRY
+        OPEN Balance;
+        FETCH NEXT FROM Balance INTO @Register, @Totals;
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            SELECT
+                @Fields = STRING_AGG(IIF(IsNumber = 0, QUOTENAME(ColumnName), NULL), N', '),
+                @Same = STRING_AGG(
+                    IIF(IsNumber = 0, CONCAT(N'T.', QUOTENAME(ColumnName), N' = M.', QUOTENAME(ColumnName)), NULL), N' AND '
+                ),
+                @Sums = STRING_AGG(IIF(IsNumber = 1, CONCAT(
+                    N'SUM(IIF(_RecordKind = 0, ', QUOTENAME(ColumnName), N', -', QUOTENAME(ColumnName), N')) AS ', QUOTENAME(ColumnName)
+                ), NULL), N', '),
+                @Kept = STRING_AGG(IIF(IsNumber = 1, CONCAT(N'SUM(', QUOTENAME(ColumnName), N') AS ', QUOTENAME(ColumnName)), NULL), N', '),
+                @Differs = STRING_AGG(IIF(IsNumber = 1, CONCAT(
+                    N'COALESCE(M.', QUOTENAME(ColumnName), N', 0) <> COALESCE(T.', QUOTENAME(ColumnName), N', 0)'
+                ), NULL), N' OR ')
+            FROM #Column
+            WHERE TableName = @Totals AND ColumnName LIKE N'[_]Fld%';
+            SET @Sql = CONCAT(N'
+                SELECT @Rows = COUNT(*)
+                FROM (
+                    SELECT ', @Fields, N', ', @Sums, N' FROM dbo.', QUOTENAME(@Register), N'
+                    WHERE _Active = 0x01 GROUP BY ', @Fields, N'
+                ) AS M
+                FULL JOIN (
+                    SELECT ', @Fields, N', ', @Kept, N' FROM dbo.', QUOTENAME(@Totals), N'
+                    WHERE _Period = ''59991101'' GROUP BY ', @Fields, N'
+                ) AS T
+                    ON ', @Same, N'
+                WHERE ', @Differs, N';');
+            EXEC @Execute @Sql, N'@Rows int OUTPUT', @Rows = @Rows OUTPUT;
+            SET @Checked += 1;
+            IF @Rows > 0
+            BEGIN
+                SET @Wrong += 1;
+                SET @Detail = CONCAT(@Detail + N', ', @Register, N': ', @Rows);
+            END;
+            FETCH NEXT FROM Balance INTO @Register, @Totals;
+        END;
+    END TRY
+    BEGIN CATCH
+        SET @Detail = ops.CaughtError();
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        EXEC ops.FinishRun @RunId = @RunId, @Error = @Detail;
+        THROW;
+    END CATCH;
+    IF @Wrong > 0
+    BEGIN
+        SET @Detail = CONCAT(N'Totals that do not agree with the movements: ', @Detail, N'. docs/runbooks/register-totals.md');
+        EXEC ops.FinishRun @RunId = @RunId, @Error = @Detail;
+        THROW 55094, @Detail, 1;
+    END;
+    SET @Detail = CONCAT(@Checked, N' registers');
+    EXEC ops.FinishRun @RunId = @RunId, @Detail = @Detail;
+END;

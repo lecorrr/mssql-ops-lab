@@ -31,6 +31,7 @@ uv run opslab status
 | There is no fresh backup | [backup-too-old](backup-too-old.md) |
 | A log backup is missing | [backup-chain-broken](backup-chain-broken.md) |
 | A test restore did not work | [restore-drill-failed](restore-drill-failed.md) |
+| The register totals do not agree with the movements | [register-totals](register-totals.md) |
 
 ## It will hurt later
 
