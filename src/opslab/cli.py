@@ -17,6 +17,7 @@ from opslab import (
     lab,
     lifecycle,
     packages,
+    promises,
     pruning,
     replication,
     room,
@@ -91,6 +92,15 @@ def _status(_: argparse.Namespace) -> None:
             console.table(part.header, part.rows)
         else:
             console.say("nothing")
+
+
+def _verify(_: argparse.Namespace) -> None:
+    broken = 0
+    for promise, problem in promises.check():
+        console.say(f"{'BROKEN' if problem else 'ok':6}  {promise}{f': {problem}' if problem else ''}")
+        broken += bool(problem)
+    if broken:
+        raise LabError(f"{broken} promises are not kept")
 
 
 def _load(arguments: argparse.Namespace) -> None:
@@ -199,6 +209,7 @@ def _to_try(add: Add) -> None:
 
 def _every_day(add: Add) -> None:
     add("status", _status, "one look at everything")
+    add("verify", _verify, "check what the lab promises; fails if a promise is not kept")
     command = add("sql", _sql, "run a statement on a server, or open sqlcmd there")
     command.add_argument("server", choices=[machine.name for machine in (*lab.SERVERS, lab.LISTENER, lab.BIG)])
     command.add_argument("statement", nargs="?")
