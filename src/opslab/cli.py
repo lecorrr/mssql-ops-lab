@@ -1,0 +1,62 @@
+"""The command line. It reads the arguments and calls functions that live elsewhere."""
+
+import argparse
+import contextlib
+import sys
+from collections.abc import Callable, Sequence
+
+from opslab import __version__, console, packages, turn
+from opslab.errors import LabError
+
+# Only one of these at a time. All others can run beside them: cashiers sell while a drill breaks something.
+CHANGING = {
+    "up", "start", "stop", "purge", "servers", "load", "drill", "case", "move", "patch", "replicate", "replace",
+    "recover",
+}  # fmt: skip
+type Command = Callable[[argparse.Namespace], None]
+type Add = Callable[[str, Command, str], argparse.ArgumentParser]
+
+
+def _packages(_: argparse.Namespace) -> None:
+    for package, downloaded in packages.fetch_all():
+        console.say(f"{'downloaded' if downloaded else 'have it'}  {package.name} {package.version}")
+
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(prog="opslab", description=__doc__)
+    top.add_argument("--version", action="version", version=f"mssql-ops-lab {__version__}")
+    commands = top.add_subparsers(dest="command", required=True)
+
+    def add(name: str, run: Command, text: str) -> argparse.ArgumentParser:
+        command = commands.add_parser(name, help=text, description=text)
+        command.set_defaults(run=run)
+        return command
+
+    _to_build(add)
+    return top
+
+
+def _to_build(add: Add) -> None:
+    add("packages", _packages, "download Microsoft's packages and check their checksums")
+
+
+def changes_the_lab(parsed: argparse.Namespace) -> bool:
+    """Without a name, `drill` and `case` only list what there is."""
+    return parsed.command in CHANGING and getattr(parsed, "name", "") is not None
+
+
+def main(arguments: Sequence[str] | None = None) -> int:
+    parsed = parser().parse_args(arguments)
+    try:
+        with turn.take(parsed.command) if changes_the_lab(parsed) else contextlib.nullcontext():
+            parsed.run(parsed)
+    except LabError as error:
+        console.warn(f"{parsed.command}: {error}")
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
