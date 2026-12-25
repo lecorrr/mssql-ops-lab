@@ -18,6 +18,7 @@ from opslab import (
     ssis,
     store,
     turn,
+    up,
     vault,
 )
 from opslab.errors import LabError
@@ -31,6 +32,10 @@ type Command = Callable[[argparse.Namespace], None]
 type Add = Callable[[str, Command, str], argparse.ArgumentParser]
 
 
+def _up(arguments: argparse.Namespace) -> None:
+    up.everything(arguments.scale)
+
+
 def _packages(_: argparse.Namespace) -> None:
     for package, downloaded in packages.fetch_all():
         console.say(f"{'downloaded' if downloaded else 'have it'}  {package.name} {package.version}")
@@ -41,6 +46,10 @@ def _secrets(arguments: argparse.Namespace) -> None:
     console.say("\n".join(f"made {item}" for item in made) or "secrets/ has everything")
     if made:
         console.say("Keep a copy of secrets/ on another disk. Without it the backups cannot be opened.")
+
+
+def _servers(_: argparse.Namespace) -> None:
+    up.servers_only()
 
 
 def _load(arguments: argparse.Namespace) -> None:
@@ -100,11 +109,17 @@ def parser() -> argparse.ArgumentParser:
         command.set_defaults(run=run)
         return command
 
+    _on_and_off(add)
     _to_try(add)
     _every_day(add)
     _to_repair(add)
     _to_build(add)
     return top
+
+
+def _on_and_off(add: Add) -> None:
+    command = add("up", _up, "build the whole lab, or bring it up to date")
+    _add_scale(command)
 
 
 def _to_try(add: Add) -> None:
@@ -128,6 +143,7 @@ def _to_build(add: Add) -> None:
     add("packages", _packages, "download Microsoft's packages and check their checksums")
     command = add("secrets", _secrets, "make the passwords, keys and certificates that are missing")
     command.add_argument("--renew", action="store_true", help="also new certificates for the servers and the store")
+    add("servers", _servers, "start the servers and give all of them their settings, logins and jobs")
     add("ssis", _ssis, "write the packages of Integration Services to ssis/")
 
 
