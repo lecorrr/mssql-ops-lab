@@ -1,0 +1,32 @@
+# Asks the views of the schema mon. The container's entrypoint puts the password in.
+global:
+  scrape_timeout: 10s
+  scrape_timeout_offset: 1s
+  # Prometheus asks every 15 seconds. What changes slowly or costs more has an interval of its own.
+  min_interval: 0s
+  max_connections: 1
+  max_idle_connections: 1
+
+jobs:
+  - job_name: sqlserver
+    collectors: [server, load, storage, agent]
+    static_configs:
+      - targets:
+          sql1: 'sqlserver://monitoring:MONITORING_PASSWORD@sql1:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+          sql2: 'sqlserver://monitoring:MONITORING_PASSWORD@sql2:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+          sql3: 'sqlserver://monitoring:MONITORING_PASSWORD@sql3:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+          sql4: 'sqlserver://monitoring:MONITORING_PASSWORD@sql4:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+  - job_name: group
+    collectors: [group]
+    static_configs:
+      - targets:
+          sql1: 'sqlserver://monitoring:MONITORING_PASSWORD@sql1:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+          sql2: 'sqlserver://monitoring:MONITORING_PASSWORD@sql2:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+          sql3: 'sqlserver://monitoring:MONITORING_PASSWORD@sql3:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+  - job_name: recovery
+    collectors: [backups, warehouse]
+    static_configs:
+      - targets:
+          sql4: 'sqlserver://monitoring:MONITORING_PASSWORD@sql4:1433?database=dba&encrypt=true&certificate=/srv/ca.pem&dial+timeout=3&app+name=monitoring'
+
+collector_files: ["*.collector.yml"]

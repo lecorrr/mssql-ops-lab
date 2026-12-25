@@ -54,6 +54,14 @@ x-service: &service
   security_opt: ["no-new-privileges:true"]
   logging: *logging
 
+# The monitoring. None of it can write anywhere but into its own volume or memory.
+x-watcher: &watcher
+  <<: *service
+  # Not "unless-stopped": that would start them with the computer after a power cut, without the servers they watch.
+  restart: on-failure
+  read_only: true
+  extra_hosts: *names
+
 services:
   sql1:
     <<: *server
@@ -138,6 +146,30 @@ services:
     healthcheck:
       <<: *health
       test: ["CMD", "curl", "--silent", "--fail", "--insecure", "--output", "/dev/null", "https://127.0.0.1:8333/healthz"]
+
+  # Turns the views of the schema mon into numbers for Prometheus. The password goes into a copy of the configuration that
+  # is only in memory.
+  sql-exporter:
+    <<: *watcher
+    image: burningalchemist/sql_exporter:0.25.0@sha256:1f97b7fb15e139eeb4e0d2d32b015dce0957e9d4a70868e1646b92051c1054ff
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        cp /srv/config/*.yml /etc/sql_exporter/
+        sed -i "s/MONITORING_PASSWORD/$$(cat /srv/password)/" /etc/sql_exporter/sql_exporter.yml
+        exec sql_exporter -config.file=/etc/sql_exporter/sql_exporter.yml -log.level=error
+    tmpfs: ["/etc/sql_exporter:uid=65534,gid=65534,mode=0700"]
+    mem_limit: 96m
+    memswap_limit: 96m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.43" } }
+    volumes:
+      - ./monitoring/sql_exporter:/srv/config:ro
+      - ./secrets/monitoring/monitoring:/srv/password:ro
+      - ./secrets/pki/ca.crt:/srv/ca.pem:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9399/healthz"]
 
   # Not a service: `opslab` runs it for each database and server, and it is gone afterwards.
   migrate:

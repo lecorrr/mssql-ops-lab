@@ -1,0 +1,50 @@
+collector_name: group
+metrics:
+  - metric_name: mssql_replica_is_primary
+    type: gauge
+    help: 1 on the replica that is the primary, as that replica sees it.
+    key_labels: [database]
+    values: [IsPrimary]
+    query_ref: own
+  - metric_name: mssql_replica_is_synchronized
+    type: gauge
+    help: 1 if a replica has everything that was confirmed. The primary says it, because one without a copy has nothing to say.
+    key_labels: [database, replica]
+    values: [IsSynchronized]
+    query_ref: all
+  - metric_name: mssql_replica_is_suspended
+    type: gauge
+    help: 1 if somebody or something stopped the flow of changes to this replica.
+    key_labels: [database]
+    values: [IsSuspended]
+    query_ref: own
+  - metric_name: mssql_replica_not_applied_bytes
+    type: gauge
+    help: Changes that are on this replica's disk but not yet in its data. A takeover has to finish them first.
+    key_labels: [database]
+    values: [NotAppliedBytes]
+    query_ref: own
+  - metric_name: mssql_replica_not_sent_bytes
+    type: gauge
+    help: Changes that the primary has not sent to a replica yet. Only the primary knows.
+    key_labels: [database, replica]
+    values: [NotSentBytes]
+    query_ref: others
+  - metric_name: mssql_group_secondaries_needed
+    type: gauge
+    help: How many secondaries have to have a change before the primary confirms it.
+    values: [SecondariesNeeded]
+    query_ref: whole
+queries:
+  - query_name: own
+    query: >-
+      SELECT DatabaseName AS [database], CONVERT(int, IsPrimary) AS IsPrimary,
+      CONVERT(int, IsSuspended) AS IsSuspended, NotAppliedBytes FROM mon.Replica WHERE IsLocal = 1
+  - query_name: all
+    query: >-
+      SELECT DatabaseName AS [database], ReplicaName AS replica, IsSynchronized FROM mon.Replica
+      WHERE sys.fn_hadr_is_primary_replica(DatabaseName) = 1
+  - query_name: others
+    query: SELECT DatabaseName AS [database], ReplicaName AS replica, NotSentBytes FROM mon.Replica WHERE IsLocal = 0
+  - query_name: whole
+    query: SELECT SecondariesNeeded FROM mon.AvailabilityGroup

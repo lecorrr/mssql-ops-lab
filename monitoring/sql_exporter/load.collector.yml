@@ -1,0 +1,83 @@
+collector_name: load
+metrics:
+  - metric_name: mssql_blocked_requests
+    type: gauge
+    help: Requests that wait for a lock of somebody else.
+    values: [Waiting]
+    query_ref: blocking
+  - metric_name: mssql_blocked_longest_seconds
+    type: gauge
+    help: How long the longest of them has been waiting.
+    values: [LongestS]
+    query_ref: blocking
+  - metric_name: mssql_oldest_transaction_seconds
+    type: gauge
+    help: Age of the oldest open transaction of a user.
+    values: [OldestTransactionS]
+    query_ref: blocking
+  - metric_name: mssql_wait_seconds_total
+    type: counter
+    help: Time that requests spent waiting, by what they waited for.
+    key_labels: [waited_for]
+    values: [WaitS]
+    query_ref: waits
+  - metric_name: mssql_batches_total
+    type: counter
+    help: Everything that was sent to the server.
+    values: [Batches]
+    query_ref: activity
+  - metric_name: mssql_compilations_total
+    type: counter
+    help: Plans that had to be made first.
+    values: [Compilations]
+    query_ref: activity
+  - metric_name: mssql_transactions_total
+    type: counter
+    help: Transactions of all databases.
+    values: [Transactions]
+    query_ref: activity
+  - metric_name: mssql_lock_waits_total
+    type: counter
+    help: Requests that had to wait for a lock.
+    values: [LockWaits]
+    query_ref: activity
+  - metric_name: mssql_deadlocks_total
+    type: counter
+    help: Requests that were cancelled because two waited for each other.
+    values: [Deadlocks]
+    query_ref: activity
+  - metric_name: mssql_processor_seconds_total
+    type: counter
+    help: Processor time that SQL Server used.
+    values: [ProcessorS]
+    query_ref: activity
+  - metric_name: mssql_connections
+    type: gauge
+    help: Connections that are open.
+    values: [Connections]
+    query_ref: activity
+  - metric_name: mssql_page_life_seconds
+    type: gauge
+    help: How long a page stays in memory if nobody asks for it again.
+    values: [PageLifeS]
+    query_ref: activity
+  - metric_name: mssql_waiting_for_memory
+    type: gauge
+    help: Queries that wait for memory before they can begin.
+    values: [WaitForMemory]
+    query_ref: activity
+  - metric_name: mssql_memory_bytes
+    type: gauge
+    help: Memory that SQL Server has and that it would like to have.
+    value_label: kind
+    values: [used, wanted]
+    query_ref: activity
+queries:
+  - query_name: blocking
+    query: SELECT Waiting, LongestS, OldestTransactionS FROM mon.Blocking
+  - query_name: waits
+    query: SELECT WaitedFor AS waited_for, WaitS FROM mon.WaitTime
+  - query_name: activity
+    query: >-
+      SELECT Batches, Compilations, Transactions, LockWaits, Deadlocks, ProcessorS, Connections, PageLifeS, WaitForMemory,
+      UsedBytes AS used, WantedBytes AS wanted FROM mon.Activity

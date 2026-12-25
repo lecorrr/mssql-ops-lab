@@ -1,0 +1,33 @@
+collector_name: warehouse
+min_interval: 30s
+metrics:
+  - metric_name: mssql_package_since_success_seconds
+    type: gauge
+    help: Time since a package of Integration Services last succeeded.
+    key_labels: [package]
+    values: [SinceSuccessS]
+    query_ref: loads
+  - metric_name: mssql_package_allowed_seconds
+    type: gauge
+    help: How long that may be.
+    key_labels: [package]
+    values: [AllowedS]
+    query_ref: loads
+  - metric_name: mssql_package_last_failed
+    type: gauge
+    help: 1 if the last run failed.
+    key_labels: [package]
+    values: [LastFailed]
+    query_ref: failures
+  - metric_name: mssql_website_delay_seconds
+    type: gauge
+    help: How far the website's copy is behind the service centre, end to end.
+    values: [DelayS]
+    query_ref: website
+queries:
+  - query_name: loads
+    query: SELECT Package AS package, SinceSuccessS, AllowedS FROM dwh.mon.WarehouseLoad WHERE AllowedS IS NOT NULL AND SinceSuccessS IS NOT NULL
+  - query_name: failures
+    query: SELECT Package AS package, LastFailed FROM dwh.mon.WarehouseLoad
+  - query_name: website
+    query: SELECT DelayS FROM dwh.mon.WebsiteDelay

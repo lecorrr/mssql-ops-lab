@@ -1,0 +1,47 @@
+collector_name: server
+min_interval: 60s
+metrics:
+  - metric_name: mssql_uptime_seconds
+    type: gauge
+    help: Time since SQL Server started.
+    values: [UptimeS]
+    query_ref: server
+  - metric_name: mssql_build_info
+    type: gauge
+    help: Always 1. The label says which build is running.
+    key_labels: [build]
+    static_value: 1
+    query_ref: server
+  - metric_name: mssql_settings_different
+    type: gauge
+    help: Settings that are not as cfg.InstanceSetting and cfg.DatabaseSetting want them. cfg.Drift lists them.
+    values: [Differences]
+    query_ref: server
+  - metric_name: mssql_login_checksum
+    type: gauge
+    help: The same on every replica as long as they have the same logins with the same SIDs and passwords.
+    values: [LoginChecksum]
+    query_ref: server
+  - metric_name: mssql_certificate_days_left
+    type: gauge
+    help: Days until a certificate of the instance expires.
+    key_labels: [certificate]
+    values: [DaysLeft]
+    query_ref: certificates
+  - metric_name: mssql_damaged_pages
+    type: gauge
+    help: Pages that were found damaged and not repaired since.
+    values: [Pages]
+    query_ref: damaged_pages
+  - metric_name: mssql_repaired_pages
+    type: gauge
+    help: Pages that were found damaged and repaired in the last seven days.
+    values: [RepairedThisWeek]
+    query_ref: damaged_pages
+queries:
+  - query_name: server
+    query: SELECT UptimeS, Build AS build, Differences, LoginChecksum FROM mon.Server
+  - query_name: certificates
+    query: SELECT CertificateName AS [certificate], DaysLeft FROM mon.Certificate
+  - query_name: damaged_pages
+    query: SELECT Pages, RepairedThisWeek FROM mon.DamagedPage

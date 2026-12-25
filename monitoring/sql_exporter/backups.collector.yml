@@ -1,0 +1,58 @@
+collector_name: backups
+min_interval: 30s
+metrics:
+  - metric_name: mssql_backup_age_seconds
+    type: gauge
+    help: Age of the newest backup in the store, by its beginning.
+    key_labels: [database, backup]
+    values: [AgeS]
+    query_ref: newest
+  - metric_name: mssql_backup_allowed_age_seconds
+    type: gauge
+    help: How old it may be according to bak.Policy.
+    key_labels: [database, backup]
+    values: [AllowedS]
+    query_ref: newest
+  - metric_name: mssql_backup_stored_bytes
+    type: gauge
+    help: What the backups of a database take in the store.
+    key_labels: [database, backup]
+    values: [StoredBytes]
+    query_ref: newest
+  - metric_name: mssql_delayed_copy_behind_seconds
+    type: gauge
+    help: How far the delayed copy is behind.
+    key_labels: [database]
+    values: [BehindS]
+    query_ref: delayed
+  - metric_name: mssql_delayed_copy_wanted_seconds
+    type: gauge
+    help: How far it should be.
+    key_labels: [database]
+    values: [WantedS]
+    query_ref: delayed
+  - metric_name: mssql_delayed_copy_is_held
+    type: gauge
+    help: 1 while somebody holds it at a moment, to get something back from it.
+    key_labels: [database]
+    values: [IsHeld]
+    query_ref: delayed
+  - metric_name: mssql_drill_is_good
+    type: gauge
+    help: 1 if the last restore drill of a database went well.
+    key_labels: [database]
+    values: [IsGood]
+    query_ref: drills
+  - metric_name: mssql_drill_restore_seconds
+    type: gauge
+    help: How long the restore took in it.
+    key_labels: [database]
+    values: [RestoreS]
+    query_ref: drills
+queries:
+  - query_name: newest
+    query: SELECT DatabaseName AS [database], BackupType AS [backup], AgeS, AllowedS, StoredBytes FROM mon.NewestBackup
+  - query_name: delayed
+    query: SELECT DatabaseName AS [database], BehindS, WantedS, IsHeld FROM mon.DelayedCopy
+  - query_name: drills
+    query: SELECT DatabaseName AS [database], IsGood, COALESCE(RestoreS, 0) AS RestoreS FROM mon.LastDrill

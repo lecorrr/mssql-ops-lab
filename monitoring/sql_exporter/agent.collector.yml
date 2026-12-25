@@ -1,0 +1,24 @@
+collector_name: agent
+min_interval: 60s
+metrics:
+  - metric_name: mssql_job_since_success_seconds
+    type: gauge
+    help: Time since a job of SQL Server Agent last succeeded.
+    key_labels: [agent_job]
+    values: [SinceSuccessS]
+    query_ref: jobs
+  - metric_name: mssql_job_allowed_seconds
+    type: gauge
+    help: How long that may be. It follows from the job's schedule.
+    key_labels: [agent_job]
+    values: [AllowedS]
+    query_ref: jobs
+  - metric_name: mssql_job_last_failed
+    type: gauge
+    help: 1 if the last run failed.
+    key_labels: [agent_job]
+    values: [LastFailed]
+    query_ref: jobs
+queries:
+  - query_name: jobs
+    query: SELECT JobName AS agent_job, SinceSuccessS, AllowedS, LastFailed FROM mon.Job

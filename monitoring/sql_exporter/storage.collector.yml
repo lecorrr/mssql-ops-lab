@@ -1,0 +1,67 @@
+collector_name: storage
+min_interval: 30s
+metrics:
+  - metric_name: mssql_file_size_bytes
+    type: gauge
+    help: Size of the files.
+    key_labels: [database, kind]
+    values: [SizeBytes]
+    query_ref: files
+  - metric_name: mssql_file_operations_total
+    type: counter
+    help: Reads and writes.
+    key_labels: [database, kind]
+    value_label: operation
+    values: [read, write]
+    query_ref: file_operations
+  - metric_name: mssql_file_seconds_total
+    type: counter
+    help: Time that reads and writes took. Divided by the number of them it is the latency.
+    key_labels: [database, kind]
+    value_label: operation
+    values: [read, write]
+    query_ref: file_seconds
+  - metric_name: mssql_file_bytes_total
+    type: counter
+    help: Bytes read and written.
+    key_labels: [database, kind]
+    value_label: operation
+    values: [read, write]
+    query_ref: file_bytes
+  - metric_name: mssql_log_in_use_bytes
+    type: gauge
+    help: The part of the log that cannot be used again yet.
+    key_labels: [database]
+    values: [InUseBytes]
+    query_ref: logs
+  - metric_name: mssql_log_waits_for
+    type: gauge
+    help: Always 1. The label says what keeps the log from being used again.
+    key_labels: [database, reason]
+    static_value: 1
+    query_ref: logs
+  - metric_name: mssql_disk_size_bytes
+    type: gauge
+    help: Size of the disk that a folder with database files is on.
+    key_labels: [folder]
+    values: [SizeBytes]
+    query_ref: disks
+  - metric_name: mssql_disk_free_bytes
+    type: gauge
+    help: What is free on it.
+    key_labels: [folder]
+    values: [FreeBytes]
+    query_ref: disks
+queries:
+  - query_name: files
+    query: SELECT DatabaseName AS [database], Kind AS kind, SUM(SizeBytes) AS SizeBytes FROM mon.DatabaseFile GROUP BY DatabaseName, Kind
+  - query_name: file_operations
+    query: SELECT DatabaseName AS [database], Kind AS kind, SUM(Reads) AS [read], SUM(Writes) AS write FROM mon.DatabaseFile GROUP BY DatabaseName, Kind
+  - query_name: file_seconds
+    query: SELECT DatabaseName AS [database], Kind AS kind, SUM(ReadSeconds) AS [read], SUM(WriteSeconds) AS write FROM mon.DatabaseFile GROUP BY DatabaseName, Kind
+  - query_name: file_bytes
+    query: SELECT DatabaseName AS [database], Kind AS kind, SUM(ReadBytes) AS [read], SUM(WrittenBytes) AS write FROM mon.DatabaseFile GROUP BY DatabaseName, Kind
+  - query_name: logs
+    query: SELECT DatabaseName AS [database], WaitsFor AS reason, InUseBytes FROM mon.DatabaseLog
+  - query_name: disks
+    query: SELECT Folder AS folder, SizeBytes, FreeBytes FROM mon.Disk
