@@ -325,9 +325,189 @@ def overview() -> dict[str, Any]:
     )
 
 
-DASHBOARDS = {
-    "overview.json": overview,
-}
+def server_load() -> dict[str, Any]:
+    server = {
+        "name": "server",
+        "label": "Server",
+        "type": "query",
+        "datasource": SOURCE,
+        "definition": "label_values(mssql_uptime_seconds, server)",
+        "query": {"query": "label_values(mssql_uptime_seconds, server)", "refId": "servers"},
+        "refresh": 2,
+        "sort": 1,
+        "current": {"text": "sql1", "value": "sql1"},
+    }
+
+    def counter(name: str) -> str:
+        return f'rate(mssql_{name}_total{{server="$server"}}[2m])'
+
+    def latency(operation: str, kind: str) -> str:
+        ours = 'database!~"model|master|msdb|dba|distribution"'
+        labels = f'{{server="$server", operation="{operation}", kind="{kind}", {ours}}}'
+        return f"rate(mssql_file_seconds_total{labels}[2m]) / (rate(mssql_file_operations_total{labels}[2m]) > 0)"
+
+    one = {"used": PALETTE[0], "wanted": PALETTE[1]}
+    return _dashboard(
+        "load",
+        "What keeps a server busy",
+        [
+            (
+                9,
+                [
+                    lines(
+                        "What requests wait for",
+                        'rate(mssql_wait_seconds_total{server="$server"}[2m])',
+                        "short",
+                        "Seconds of waiting in every second, of all requests. perf.WaitsBetween has the single kinds.",
+                        legend="{{waited_for}}",
+                        colours=WAITS,
+                    ),
+                ],
+            ),
+            (
+                8,
+                [
+                    lines(
+                        "Time of a read from a data file",
+                        latency("read", "data"),
+                        "s",
+                        "What is not in memory has to be read from the disk.",
+                        legend="{{database}}",
+                        colours=DATABASES,
+                    ),
+                    lines(
+                        "Time of a write to the log",
+                        latency("write", "log"),
+                        "s",
+                        "Every confirmed change waits for this one, and then for the other replicas.",
+                        legend="{{database}}",
+                        colours=DATABASES,
+                    ),
+                ],
+            ),
+            (
+                8,
+                [
+                    lines(
+                        "Memory of SQL Server",
+                        [
+                            ('mssql_memory_bytes{server="$server", kind="used"}', "used"),
+                            ('mssql_memory_bytes{server="$server", kind="wanted"}', "wanted"),
+                        ],
+                        "bytes",
+                        "If it stays below what it wants, the machine has no more to give.",
+                        colours=one,
+                    ),
+                    lines(
+                        "How long a page stays in memory",
+                        'mssql_page_life_seconds{server="$server"} / 60',
+                        "m",
+                        "A sudden fall means that something read a lot and pushed everything else out.",
+                        legend="{{server}}",
+                    ),
+                ],
+            ),
+            (
+                8,
+                [
+                    lines(
+                        "Compilations in a hundred batches",
+                        f"100 * {counter('compilations')} / {counter('batches')}",
+                        "short",
+                        "High numbers: the application sends values as text, and every statement is a new one.",
+                        legend="{{server}}",
+                    ),
+                    lines(
+                        "Waits for locks per second",
+                        counter("lock_waits"),
+                        "short",
+                        "How often a request found that somebody else holds what it needs.",
+                        legend="{{server}}",
+                    ),
+                ],
+            ),
+        ],
+        [server],
+    )
+
+
+def recovery() -> dict[str, Any]:
+    return _dashboard(
+        "recovery",
+        "Could we get everything back?",
+        [
+            (
+                10,
+                [
+                    table(
+                        "Newest backups in the store",
+                        [
+                            ("max by (database, backup) (mssql_backup_age_seconds)", "Age", "s"),
+                            ("max by (database, backup) (mssql_backup_allowed_age_seconds)", "Allowed", "s"),
+                            ("max by (database, backup) (mssql_backup_stored_bytes)", "Stored", "bytes"),
+                        ],
+                        "Of the store's own list of files, not of what a server says it has sent.",
+                        keys=[("database", "Database"), ("backup", "Backup")],
+                        nothing="None",
+                    ),
+                    table(
+                        "Last restore drills",
+                        [
+                            ("max by (database) (mssql_drill_is_good)", "Good (1 = yes)", ""),
+                            ("max by (database) (mssql_drill_restore_seconds)", "Restore took", "s"),
+                        ],
+                        "Every week each database is restored from the store and checked.",
+                        keys=[("database", "Database")],
+                        nothing="No drill yet",
+                    ),
+                ],
+            ),
+            (
+                8,
+                [
+                    lines(
+                        "Delayed copies are behind by",
+                        "mssql_delayed_copy_behind_seconds / 60",
+                        "m",
+                        "On purpose, by half an hour. That long there is to notice that something was deleted.",
+                        legend="{{database}}",
+                        colours=DATABASES,
+                    ),
+                    lines(
+                        "Log that cannot be used again yet",
+                        'max by (database) (mssql_log_in_use_bytes{database=~"trade|service|dwh"})',
+                        "bytes",
+                        "It waits for a backup, for a replica or for replication. mssql_log_waits_for says which.",
+                        legend="{{database}}",
+                        colours=DATABASES,
+                    ),
+                ],
+            ),
+            (
+                8,
+                [
+                    lines(
+                        "Free on the disk with the data",
+                        'mssql_disk_free_bytes{folder="/sql/data"}',
+                        "bytes",
+                        "In the lab all servers share the disk of one computer.",
+                    ),
+                    lines(
+                        "Taken in the store",
+                        'sum by (database) (mssql_backup_stored_bytes{database=~"trade|service|dwh"})',
+                        "bytes",
+                        "Full and log backups together, compressed and encrypted.",
+                        legend="{{database}}",
+                        colours=DATABASES,
+                    ),
+                ],
+            ),
+        ],
+        hours=3,
+    )
+
+
+DASHBOARDS = {"overview.json": overview, "load.json": server_load, "recovery.json": recovery}
 
 
 def build() -> dict[str, str]:
