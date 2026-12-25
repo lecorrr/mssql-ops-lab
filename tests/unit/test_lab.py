@@ -47,6 +47,12 @@ def test_no_port_is_published() -> None:
     assert [name for name, service in COMPOSE["services"].items() if "ports" in service] == []
 
 
+def test_every_foreign_image_is_pinned() -> None:
+    foreign = {name: service["image"] for name, service in COMPOSE["services"].items() if "build" not in service}
+    assert foreign
+    assert [name for name, image in foreign.items() if not re.search(r":[\w.-]+@sha256:[0-9a-f]{64}$", image)] == []
+
+
 def test_the_network_follows_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LAB_NET", "10.78.3")
     assert lab.machine("sql2").address == "10.78.3.12"
