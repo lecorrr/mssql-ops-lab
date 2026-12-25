@@ -3,7 +3,7 @@
 import time
 from collections.abc import Callable, Iterator
 
-from opslab import backups, databases, group, lab, monitoring, replication, sql, vault, warehouse
+from opslab import backups, clocks, databases, group, lab, monitoring, replication, sql, vault, warehouse
 from opslab.errors import LabError
 
 
@@ -19,6 +19,7 @@ def check() -> Iterator[tuple[str, str]]:
         ("the website has what the service centre has", _website),
         ("the warehouse agrees with the trade system", _warehouse),
         ("no server's certificate runs out soon", lambda: ", ".join(vault.expiring())),
+        ("no server's clock runs too fast or too slowly", _clocks),
         ("the monitoring sees every part and can send a mail", _monitoring),
         ("no alert is firing", _alerts),
     ]
@@ -76,6 +77,11 @@ def _website() -> str:
 def _warehouse() -> str:
     warehouse.load_and_compare()
     return ""
+
+
+def _clocks() -> str:
+    found = [f"{server} counts {speed:.1f} seconds in one" for server, speed in clocks.wrong().items()]
+    return f"{', '.join(found)}, until: make start" if found else ""
 
 
 def _monitoring() -> str:

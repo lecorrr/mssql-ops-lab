@@ -14,7 +14,8 @@ uv run opslab sql trade-ag "EXEC perf.ShowIncidents"
 
 ## Within half an hour: hold the delayed copy
 
-Its next step would bring the mistake to it too. Stop it one second before the mistake:
+Its next step would bring the mistake to it too. Stop it one second before the mistake, and not less, because the times
+in the log come from [another clock](../postmortems/25-the-clock-that-ran-too-fast.md):
 
 ```bash
 uv run opslab sql sql4 "EXEC bak.HoldDelayedCopy N'trade', '2026-12-24 14:01:59'"

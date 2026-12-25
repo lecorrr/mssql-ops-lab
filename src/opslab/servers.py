@@ -13,6 +13,9 @@ from opslab.errors import LabError
 # waits ten for it (wait-until-ready.sh), so whatever is wrong is known by then.
 BOOT_TIMEOUT_S = 660
 SLOW_AFTER_S = 45
+# SQL Servers that start at the same moment take the processor away from each other. One in three has counted its
+# seconds wrong after that (clocks.py).
+APART_S = 3
 # A note on the disk of a replica that was told to go on without the others.
 ALONE = "/etc/opslab-works-alone"
 
@@ -111,7 +114,11 @@ def start(names: list[str], *, without_cluster: bool = False) -> None:
     _build_their_image()
     # What Ansible has installed is in the container. If the image or compose.yaml has changed, Compose would put a new
     # one in its place: a server with the old name and nothing on it.
-    shell.show(["docker", "compose", "up", "--detach", "--wait", "--quiet-pull", "--no-recreate", *names])
+    switched_off = shell.compose("ps", "--services", "--status", "exited").split()
+    for name in names:
+        shell.show(["docker", "compose", "up", "--detach", "--wait", "--quiet-pull", "--no-recreate", name])
+        if name in switched_off:
+            time.sleep(APART_S)
     keys = _finish_starting(names)
     known = lab.SECRETS / "ssh" / "known_hosts"
     others = known.read_text(encoding="ascii").splitlines() if known.exists() else []

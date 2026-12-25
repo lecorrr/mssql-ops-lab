@@ -10,6 +10,7 @@ from collections.abc import Callable, Collection
 from opslab import (
     backups,
     catalog,
+    clocks,
     cluster,
     console,
     databases,
@@ -97,6 +98,7 @@ def start_servers() -> None:
 def _install() -> None:
     install.show()
     cluster.wait_for_primary(timeout_s=300)
+    clocks.put_right()
 
 
 def _service() -> None:

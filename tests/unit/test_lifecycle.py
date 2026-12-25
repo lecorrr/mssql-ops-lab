@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from opslab import cluster, group, lab, lifecycle, monitoring, room, servers, shell, store, turn
+from opslab import clocks, cluster, group, lab, lifecycle, monitoring, room, servers, shell, store, turn
 from opslab.errors import LabError
 
 
@@ -16,6 +16,7 @@ def test_the_monitoring_is_there_when_a_copy_does_not_come(monkeypatch: pytest.M
     monkeypatch.setattr(servers, "exist", lambda: True)
     monkeypatch.setattr(store, "start", lambda: started.append("store"))
     monkeypatch.setattr(servers, "start", lambda _: started.append("servers"))
+    monkeypatch.setattr(clocks, "put_right", lambda: None)
     monkeypatch.setattr(cluster, "wait_for_primary", lambda **_: "sql1")
     monkeypatch.setattr(monitoring, "start", lambda: started.append("monitoring"))
 

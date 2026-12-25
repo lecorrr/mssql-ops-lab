@@ -133,3 +133,14 @@ def test_a_start_never_puts_a_new_server_in_the_place_of_an_old_one(commands: li
     """SQL Server is in the container. Compose made a new one because the image had changed, and it was empty."""
     servers.start(["sql1"])
     assert "--no-recreate" in commands[-1]
+
+
+def test_servers_that_were_switched_off_start_one_after_the_other(
+    monkeypatch: pytest.MonkeyPatch, commands: list[list[str]]
+) -> None:
+    pauses: list[float] = []
+    monkeypatch.setattr(shell, "compose", lambda *command: "sql1\nsql2\n" if "exited" in command else "the/image\n")
+    monkeypatch.setattr(time, "sleep", pauses.append)
+    servers.start(["sql1", "sql2", "sql3"])
+    assert [command[-1] for command in commands if "up" in command] == ["sql1", "sql2", "sql3"]
+    assert pauses == [servers.APART_S] * 2, "sql3 is new or runs already, and has no SQL Server to start"

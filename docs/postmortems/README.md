@@ -30,3 +30,4 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [22 The copy that was left behind](22-the-copy-that-was-left-behind.md) | One of three copies, after some power cuts, and for good |
 | [23 The server that came back empty](23-the-server-that-came-back-empty.md) | On every new computer: one server at the first drill, or all four at the first `make start` |
 | [24 The website that waited](24-the-website-that-waited.md) | A website that shows no change of any order, as long as one of three servers is missing |
+| [25 The clock that ran too fast](25-the-clock-that-ran-too-fast.md) | Ten seconds that take six, and a restore that ends a little earlier than it was told to, without an error |

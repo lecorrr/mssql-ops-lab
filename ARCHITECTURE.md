@@ -115,7 +115,7 @@ fails if the code does something else.
 | Layer | Modules |
 |---|---|
 | Ground: no server is asked | `errors`, `console`, `lab`, `turn`, `vault`, `packages`, `dtsx` |
-| One thing outside each | `shell`, `sql`, `room`, `servers`, `install`, `store`, `catalog`, `group`, `cluster`, `databases`, `monitoring` |
+| One thing outside each | `shell`, `sql`, `room`, `servers`, `install`, `store`, `catalog`, `group`, `cluster`, `databases`, `clocks`, `monitoring` |
 | One job each | `onec`, `history`, `cashiers`, `backups`, `replication`, `warehouse`, `ssis`, `dashboards`, `status`, `promises`, `pruning`, `patch`, `rebuild`, `lifecycle`, `explain`, `up` |
 | Breaking and measuring | `story`, `drills`, `cases`, `big`, `measurements` |
 | The command line | `cli` |

@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
-from opslab import group, monitoring, promises, vault
+from opslab import clocks, group, monitoring, promises, vault
 from opslab.errors import LabError
 
 OTHERS = ("_listener", "_replicas", "_backups", "_chains", "_totals", "_website", "_warehouse")
@@ -17,6 +17,7 @@ def broken(monkeypatch: pytest.MonkeyPatch) -> Callable[[], dict[str, str]]:
         monkeypatch.setattr(promises, name, lambda: "")
     monkeypatch.setattr(group, "secondaries_needed", lambda: 1)
     monkeypatch.setattr(vault, "expiring", list)
+    monkeypatch.setattr(clocks, "wrong", dict)
     monkeypatch.setattr(monitoring, "mails", list)
     monkeypatch.setattr(monitoring, "targets_down", list)
     monkeypatch.setattr(monitoring, "alerts_with_runbooks", list)
@@ -39,6 +40,15 @@ def test_every_certificate_that_runs_out_is_named(
 ) -> None:
     monkeypatch.setattr(vault, "expiring", lambda: ["sql1", "s3"])
     assert broken() == {"no server's certificate runs out soon": "sql1, s3"}
+
+
+def test_a_clock_that_runs_wrong_is_named_with_the_way_out(
+    broken: Callable[[], dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(clocks, "wrong", lambda: {"sql1": 1.64, "sql4": 0.5})
+    assert list(broken().values()) == [
+        "sql1 counts 1.6 seconds in one, sql4 counts 0.5 seconds in one, until: make start"
+    ]
 
 
 def test_an_alert_that_fires_for_two_servers_is_named_once(

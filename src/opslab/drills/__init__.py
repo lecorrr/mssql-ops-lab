@@ -5,7 +5,7 @@ A drill leaves the lab as it found it. It raises an error if something did not g
 
 from collections.abc import Callable
 
-from opslab import console, group, lab, replication
+from opslab import clocks, console, group, lab, replication
 from opslab.drills import data, outages
 from opslab.errors import LabError
 from opslab.story import Story, save
@@ -42,6 +42,7 @@ def run(name: str, times: int = 1) -> list[Story]:
         story = Story(name, title(name))
         group.wait_until_synchronized(lab.GROUP_DATABASES, timeout_s=60)
         DRILLS[name](story)
+        clocks.put_right()
         group.wait_until_synchronized(lab.GROUP_DATABASES, timeout_s=300)
         # Replication can look fine after a failover and still send nothing, so this sends something and waits for it.
         replication.wait_until_equal()

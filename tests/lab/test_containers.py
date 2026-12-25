@@ -7,7 +7,7 @@ from collections import Counter
 
 import pytest
 
-from opslab import lab, shell
+from opslab import clocks, lab, shell
 
 # Whoever has taken over a server can knock at all of these. One more is one more thing to think about.
 REPLICA = {22, 1433, 1434, 5022, 9664}
@@ -63,3 +63,8 @@ def test_the_second_door_of_the_store_opens_only_for_the_store() -> None:
         pytest.raises(ssl.SSLError, match="certificate required"),
     ):
         secret_line.recv(1)
+
+
+def test_every_server_counts_its_seconds_right() -> None:
+    """If one does not, tests that wait or restore to a moment fail here and there, and only this one says why."""
+    assert clocks.wrong() == {}

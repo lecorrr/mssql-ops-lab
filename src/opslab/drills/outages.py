@@ -120,6 +120,7 @@ def blackout(story: Story) -> None:
         shell.compose("kill", lab.STORE.name, *names)
         story.restart_clock("nothing has power any more")
         store.start()
+        shell.compose("start", *names)  # The power comes back for all of them at once.
         servers.start(names)
         story.tell("the power is back, and SQL Server answers everywhere")
         new = cluster.wait_for_primary(timeout_s=300)
