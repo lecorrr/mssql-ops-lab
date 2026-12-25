@@ -1,0 +1,40 @@
+-- Creates the availability group, still empty, on one server. join_group.sql brings in the others.
+--
+-- All three replicas commit together. With one of three down there is still one that has every transaction, and
+-- that is what makes an automatic failover without loss possible. CLUSTER_TYPE = EXTERNAL and
+-- FAILOVER_MODE = EXTERNAL mean that Pacemaker decides, and nobody fails over from inside SQL Server.
+CREATE AVAILABILITY GROUP {{ group_name }}
+WITH
+(
+    AUTOMATED_BACKUP_PREFERENCE = SECONDARY,
+    -- Without it the group stays where it is when one of its databases goes down.
+    DB_FAILOVER = ON,
+    CLUSTER_TYPE = EXTERNAL
+)
+FOR REPLICA ON
+{% for server in groups['replicas'] %}
+{% set others = groups['replicas'] | difference([server]) %}
+    N'{{ server }}' WITH
+    (
+        ENDPOINT_URL = N'TCP://{{ server }}:5022',
+        AVAILABILITY_MODE = SYNCHRONOUS_COMMIT,
+        FAILOVER_MODE = EXTERNAL,
+        SEEDING_MODE = AUTOMATIC,
+        SESSION_TIMEOUT = 10,
+        -- Whoever connects to the listener with ApplicationIntent=ReadOnly is sent to one of the others. The client
+        -- gets this address and connects again, so it has to be one that clients can reach. The computer that the lab
+        -- runs on does not know the servers' names.
+        --
+        -- ALL and not READ_ONLY: the jobs of the dba database read the group's databases too, and the Agent has no way
+        -- to say that it only reads.
+        SECONDARY_ROLE (ALLOW_CONNECTIONS = ALL, READ_ONLY_ROUTING_URL = N'TCP://{{ hostvars[server].ansible_host }}:1433'),
+        PRIMARY_ROLE
+        (
+            ALLOW_CONNECTIONS = ALL,
+            READ_ONLY_ROUTING_LIST = (({% for other in others %}N'{{ other }}'{{ ', ' if not loop.last }}{% endfor %}), N'{{ server }}')
+        )
+    ){{ ',' if not loop.last }}
+{% endfor %};
+GO
+ALTER AVAILABILITY GROUP {{ group_name }}
+    ADD LISTENER N'{{ listener.name }}' (WITH IP ((N'{{ listener.address }}', N'255.255.255.0')), PORT = 1433);
