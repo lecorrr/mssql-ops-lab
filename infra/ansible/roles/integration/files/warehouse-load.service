@@ -1,0 +1,14 @@
+# Managed by Ansible
+[Unit]
+Description=Load what is new into the warehouse
+After=network-online.target mssql-server.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=etl
+ExecStart=/usr/local/bin/load-warehouse
+TimeoutStartSec=30min
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true

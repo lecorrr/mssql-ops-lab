@@ -6,3 +6,106 @@
     owner: mssql
     group: mssql
     mode: "0750"
+
+- name: Install Integration Services
+  ansible.builtin.apt:
+    deb: "{{ package_dir }}/{{ locked.files | selectattr('name', 'eq', 'mssql-server-is') | map(attribute='path')
+      | first | basename }}"
+
+- name: Configure Integration Services
+  ansible.builtin.command: /opt/ssis/bin/ssis-conf -n setup
+  args:
+    creates: /var/opt/ssis/ssis.conf
+  environment:
+    SSIS_PID: Developer
+    ACCEPT_EULA: "Y"
+
+- name: Make a user that runs the packages
+  ansible.builtin.user:
+    name: etl
+    system: true
+    shell: /usr/sbin/nologin
+    home: /var/lib/etl
+
+- name: Make the folders for packages and files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: root
+    mode: "0755"
+  loop:
+    - { path: /opt/etl, owner: root }
+    - { path: /srv/etl, owner: root }
+    - { path: /srv/etl/inbox, owner: etl }        # where price lists arrive
+    - { path: /srv/etl/work, owner: etl }         # the one that is being read
+    - { path: /srv/etl/archive, owner: etl }
+    - { path: /srv/etl/refused, owner: etl }
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Copy the packages
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../ssis/{{ item }}.dtsx"
+    dest: "/opt/etl/{{ item }}.dtsx"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ integration_packages }}"
+
+- name: Give each package its connections
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../ssis/{{ item }}.dtsConfig.j2"
+    dest: "/opt/etl/{{ item }}.dtsConfig"
+    owner: etl
+    group: root
+    mode: "0400"
+  loop: "{{ integration_packages }}"
+  no_log: true
+
+- name: Install the script that runs them
+  ansible.builtin.copy:
+    src: load-warehouse.sh
+    dest: /usr/local/bin/load-warehouse
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Describe when it runs
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [warehouse-load.service, warehouse-load.timer]
+  register: integration_units
+
+# The Developer edition reports its use to Microsoft, and that cannot be switched off. The program takes the file cache
+# for used memory, and in a container this cache fills up all that is there. Above 80 % it cleans up without end, which
+# takes most of a core.
+- name: Make the folder for the settings of the usage reports
+  ansible.builtin.file:
+    path: /etc/systemd/system/ssis-telemetry.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Leave the usage reports only the time that nobody else needs
+  ansible.builtin.copy:
+    content: |
+      [Service]
+      CPUSchedulingPolicy=idle
+      CPUQuota=20%
+    dest: /etc/systemd/system/ssis-telemetry.service.d/limits.conf
+    owner: root
+    group: root
+    mode: "0644"
+  register: integration_reports
+
+- name: Let what has changed take effect
+  ansible.builtin.systemd_service:
+    name: ssis-telemetry
+    state: "{{ 'restarted' if integration_reports is changed else 'started' }}"
+    daemon_reload: "{{ integration_units is changed or integration_reports is changed }}"

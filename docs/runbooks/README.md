@@ -41,6 +41,7 @@ uv run opslab status
 | The replicas have different logins | [logins-differ](logins-differ.md) |
 | The delayed copy is late or held | [delayed-copy](delayed-copy.md) |
 | A job did not run | [job-failed](job-failed.md) |
+| The warehouse or the website is behind | [warehouse-load](warehouse-load.md), [replication-behind](replication-behind.md) |
 | Settings differ from the repository | [settings-changed](settings-changed.md) |
 
 ## Planned work
