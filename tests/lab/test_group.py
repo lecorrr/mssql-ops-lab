@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from opslab import databases, group, lab, shell, sql
+from opslab import cluster, databases, group, lab, shell, sql
 from opslab.errors import LabError
 
 
@@ -58,6 +58,22 @@ def test_the_cluster_asks_the_servers_only_once_before_a_promotion() -> None:
         f" cibadmin --query --scope status | grep --count {number} || true; attrd_updater --name {number} --delete",
     )
     assert in_the_configuration.strip() == "0"
+
+
+def test_a_server_that_lacks_something_does_not_become_the_primary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cluster would obey: it stops the primary, and only then does SQL Server refuse to take over."""
+    primary = group.primary()
+    # The last one, because the first makes the backups, and other tests need them at the same time.
+    behind = next(replica.name for replica in reversed(lab.REPLICAS) if replica.name != primary)
+    monkeypatch.setattr(cluster, "READY_TIMEOUT_S", 2)
+    group.suspend(behind)
+    try:
+        with pytest.raises(LabError, match=f"Not synchronized after 2 s: service on {behind}, trade on {behind}"):
+            cluster.move_primary(behind)
+    finally:
+        group.resume(behind)
+    assert group.primary() == primary
+    group.wait_until_synchronized(lab.GROUP_DATABASES, timeout_s=60)
 
 
 @pytest.mark.parametrize("server", [replica.name for replica in lab.REPLICAS])

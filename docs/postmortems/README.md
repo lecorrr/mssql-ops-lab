@@ -21,6 +21,8 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [13 The checks that were in the way](13-the-checks-in-the-way.md) | Two minutes without sales when the primary hangs, and a first repair that was only lucky |
 | [14 The log backup that waited for its turn](14-the-missed-turn.md) | 25 minutes without a log backup, where five are promised |
 | [15 The cluster that took its time](15-the-cluster-that-took-its-time.md) | Ten seconds more in a failover whenever the servers are busy, and after some starts in every one |
+| [16 The check that left its helper behind](16-the-check-that-left-its-helper-behind.md) | After 18 hours no program on the computer could have been started any more |
 | [18 The store's back door](18-the-stores-back-door.md) | All backups, locked or not, if somebody had taken over a server |
 | [19 The impatient cluster](19-the-impatient-cluster.md) | Four minutes until people could sell again after a real power cut, where a little more than two are enough |
+| [20 The cancelled check](20-the-cancelled-check.md) | Four minutes almost without a primary, after two commands of which each promised that nobody would notice |
 | [21 The copy that nobody made](21-the-copy-that-nobody-made.md) | A new server that gets no data, and a command that would have waited for ten hours |

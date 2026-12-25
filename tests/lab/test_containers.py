@@ -3,6 +3,7 @@
 import re
 import socket
 import ssl
+from collections import Counter
 
 import pytest
 
@@ -26,6 +27,20 @@ def _answers(command: str) -> dict[str, str]:
     """What each running container answers."""
     names = shell.compose("ps", "--services", "--status", "running").split()
     return {name: shell.compose("exec", "-T", name, "sh", "-c", f"{command} 2>/dev/null || true") for name in names}
+
+
+def test_nobody_leaves_dead_processes_behind() -> None:
+    """A dead process keeps its number until its parent has asked how it ended.
+
+    The computer has 32,768 numbers, or a few million. The store's health check once used up one every two seconds.
+    """
+    dead: Counter[str] = Counter()
+    for name, answer in _answers("cat /proc/[0-9]*/stat").items():
+        processes = re.findall(r"^\d+ \((.*)\) (\S) ", answer, re.MULTILINE)
+        assert processes, f"{name} shows no processes"
+        dead.update(f"{process} in {name}" for process, state in processes if state == "Z")
+    # One or two may be there for the moment between their end and the question.
+    assert {what: times for what, times in dead.items() if times > 5} == {}
 
 
 def test_every_open_port_is_one_that_we_know() -> None:
