@@ -10,11 +10,15 @@ from opslab import (
     __version__,
     cashiers,
     console,
+    databases,
     explain,
     history,
+    lab,
     packages,
     pruning,
     replication,
+    shell,
+    sql,
     ssis,
     store,
     turn,
@@ -57,6 +61,26 @@ def _load(arguments: argparse.Namespace) -> None:
         console.say("This deletes the trade system's database with every sale in it, and makes a new history.")
         console.confirm("Type yes to go on: ", "yes")
     history.load(history.SCALES[arguments.scale], replace=arguments.replace)
+
+
+def _sql(arguments: argparse.Namespace) -> None:
+    if arguments.statement is None:
+        shell.interactive(arguments.server, arguments.database)
+        return
+    with sql.connect(arguments.server, arguments.database, timeout_s=arguments.timeout) as session:
+        rows = session.rows(arguments.statement)
+    console.say("\n".join(session.messages))
+    if rows:
+        console.table(list(rows[0]), [list(row.values()) for row in rows])
+    else:
+        console.say("Done, and no rows came back.")
+
+
+def _shell(arguments: argparse.Namespace) -> None:
+    if arguments.command_line is None:
+        shell.interactive(arguments.server)
+    else:
+        console.say(shell.on_server(arguments.server, arguments.command_line, timeout_s=600).rstrip())
 
 
 def _replicate(_: argparse.Namespace) -> None:
@@ -129,6 +153,14 @@ def _to_try(add: Add) -> None:
 
 
 def _every_day(add: Add) -> None:
+    command = add("sql", _sql, "run a statement on a server, or open sqlcmd there")
+    command.add_argument("server", choices=[machine.name for machine in (*lab.SERVERS, lab.LISTENER, lab.BIG)])
+    command.add_argument("statement", nargs="?")
+    command.add_argument("--database", default=databases.TOOLBOX)
+    command.add_argument("--timeout", type=int, default=3600, metavar="SECONDS")
+    command = add("shell", _shell, "run a command on a server as root, or open a shell there")
+    command.add_argument("server", choices=[machine.name for machine in (*lab.SERVERS, lab.BIG)])
+    command.add_argument("command_line", nargs="?", metavar="COMMAND")
     add("prune", _prune, "delete backups from the store that nobody needs any more")
 
 

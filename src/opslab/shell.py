@@ -1,10 +1,11 @@
 """Runs other programs. A program that fails raises, and the message carries what it said."""
 
+import os
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from opslab import lab
+from opslab import lab, vault
 from opslab.errors import LabError
 
 
@@ -50,6 +51,22 @@ def show(command: Sequence[str], *, env: Mapping[str, str] | None = None, cwd: P
 
 def compose(*arguments: str, stdin: str | None = None, timeout_s: float = 120) -> str:
     return run(["docker", "compose", *arguments], stdin=stdin, timeout_s=timeout_s)
+
+
+def interactive(server: str, database: str | None = None) -> None:
+    """Hands the terminal to a shell on a server, or to sqlcmd in a database. What is typed there is not logged here."""
+    command = ["docker", "compose", "exec"]
+    if database is None:
+        subprocess.run([*command, server, "bash"], cwd=lab.ROOT, check=False)
+        return
+    # The listener is an address and not a machine. Any server can reach it.
+    host = lab.RECOVERY.name if server == lab.LISTENER.name else server
+    client = ["/opt/mssql-tools18/bin/sqlcmd", "-I", "-S", server, "-U", "lab_dba", "-d", database]
+    # The password goes through the environment, where only its name is on the command line.
+    environment = {**os.environ, "SQLCMDPASSWORD": vault.password("lab_dba"), "LC_ALL": "C.UTF-8"}
+    subprocess.run(
+        [*command, "-e", "SQLCMDPASSWORD", "-e", "LC_ALL", host, *client], cwd=lab.ROOT, env=environment, check=False
+    )
 
 
 def on_server(server: str, script: str, *, stdin: str | None = None, timeout_s: float = 60) -> str:
