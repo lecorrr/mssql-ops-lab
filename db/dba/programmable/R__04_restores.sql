@@ -114,3 +114,267 @@ BEGIN
     END;
 END;
 GO
+-- The log backup that continues from a place in the log. One that ends right there has nothing new. It still counts if
+-- it was taken later than what has been restored already, because it proves that nothing happened until then.
+CREATE OR ALTER FUNCTION bak.NextLog (@DatabaseName sysname, @Lsn numeric(25, 0), @ForkId uniqueidentifier, @After datetime2(3))
+RETURNS TABLE
+AS
+RETURN
+(
+    SELECT TOP (1) Url, LastLsn, ForkId, StartedAt, CompleteUntil, DataBytes
+    FROM bak.StoredFile
+    WHERE DatabaseName = @DatabaseName AND BackupType = 'L' AND FirstLsn <= @Lsn
+        AND (LastLsn > @Lsn OR (LastLsn = @Lsn AND CompleteUntil > @After))
+        -- The first log backup after a restore begins on the old fork and ends on the new one. It continues what was
+        -- before the split, and just as well a full backup that was taken right after it.
+        AND ((FirstForkId = @ForkId AND @Lsn <= COALESCE(ForkPointLsn, LastLsn))
+            OR (ForkId = @ForkId AND @Lsn >= COALESCE(ForkPointLsn, FirstLsn)))
+    ORDER BY StartedAt
+);
+GO
+-- The backups that lead to a moment, in the order in which they are restored: the last full one from before it, and
+-- every log from there on until the first that has the moment in it. It works with the headers that are there, so
+-- bak.ReadHeaders comes first.
+CREATE OR ALTER FUNCTION bak.Chain (@DatabaseName sysname, @StopAt datetime2(3))
+RETURNS @Step TABLE
+(
+    StepNo        int IDENTITY   NOT NULL PRIMARY KEY,
+    Url           nvarchar(400)  NOT NULL,
+    BackupType    char(1)        NOT NULL,
+    StartedAt     datetime2(3)   NOT NULL,
+    CompleteUntil datetime2(3)   NULL,
+    DataBytes     bigint         NOT NULL
+)
+AS
+BEGIN
+    DECLARE @Until datetime2(3) = COALESCE(@StopAt, '99991231'), @Url nvarchar(400), @Lsn numeric(25, 0), @ForkId uniqueidentifier;
+    DECLARE @StartedAt datetime2(3), @CompleteUntil datetime2(3), @Bytes bigint;
+
+    -- A header's times have whole seconds, so one more is on the safe side.
+    SELECT TOP (1) @Url = Url, @Lsn = LastLsn, @ForkId = ForkId, @StartedAt = StartedAt, @Bytes = DataBytes
+    FROM bak.StoredFile
+    WHERE DatabaseName = @DatabaseName AND BackupType = 'D' AND FirstLsn IS NOT NULL
+        AND DATEADD(SECOND, 1, FinishedAt) <= @Until
+    ORDER BY StartedAt DESC;
+    IF @Url IS NULL
+        RETURN;
+    INSERT INTO @Step (Url, BackupType, StartedAt, DataBytes) VALUES (@Url, 'D', @StartedAt, @Bytes);
+
+    WHILE COALESCE(@CompleteUntil, '19000101') < @Until
+    BEGIN
+        SELECT
+            @Url = N.Url, @Lsn = N.LastLsn, @ForkId = N.ForkId, @StartedAt = N.StartedAt, @CompleteUntil = N.CompleteUntil,
+            @Bytes = N.DataBytes
+        FROM bak.NextLog(@DatabaseName, @Lsn, @ForkId, COALESCE(@CompleteUntil, @StartedAt)) AS N;
+        IF @@ROWCOUNT = 0
+            BREAK;
+        INSERT INTO @Step (Url, BackupType, StartedAt, CompleteUntil, DataBytes) VALUES (@Url, 'L', @StartedAt, @CompleteUntil, @Bytes);
+    END;
+    RETURN;
+END;
+GO
+-- The job and a person get in each other's way at the same copy. The lock belongs to the session, which can take it more
+-- than once and has to give it back as often. When the session ends, so does the lock.
+CREATE OR ALTER PROCEDURE bak.LockCopy
+    @CopyName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Lock int;
+
+    EXEC @Lock = sys.sp_getapplock @Resource = @CopyName, @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 120000;
+    IF @Lock < 0
+        THROW 55057, 'Somebody else has been working on this copy for two minutes. See sys.dm_exec_requests.', 1;
+END;
+GO
+CREATE OR ALTER PROCEDURE bak.UnlockCopy
+    @CopyName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    -- Whoever did not get it has nothing to give back, and sp_releaseapplock would call that an error.
+    IF APPLOCK_MODE(N'public', @CopyName, N'Session') <> N'NoLock'
+        EXEC sys.sp_releaseapplock @Resource = @CopyName, @LockOwner = 'Session';
+END;
+GO
+-- A log can only be restored while nobody is in the copy.
+CREATE OR ALTER PROCEDURE bak.DisconnectReaders
+    @CopyName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Sql nvarchar(max);
+
+    SELECT @Sql = STRING_AGG(CONVERT(nvarchar(max), CONCAT(N'KILL ', session_id, N';')), N' ')
+    FROM sys.dm_exec_sessions
+    WHERE database_id = DB_ID(@CopyName) AND is_user_process = 1 AND session_id <> @@SPID;
+    IF @Sql IS NOT NULL
+        EXEC sys.sp_executesql @Sql;
+END;
+GO
+CREATE OR ALTER PROCEDURE bak.DropCopy
+    @CopyName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Sql nvarchar(max), @DeleteFiles nvarchar(max);
+
+    IF NOT EXISTS (SELECT 1 FROM bak.Copy WHERE CopyName = @CopyName)
+        THROW 55043, 'That is not a copy that was made here. It is not touched.', 1;
+
+    EXEC bak.LockCopy @CopyName;
+    BEGIN TRY
+        EXEC bak.DisconnectReaders @CopyName;
+        -- A copy on standby says that it is published if its source is, and SQL Server refuses to drop what is published
+        -- (error 3724). Finishing the restore takes the mark away.
+        IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @CopyName AND is_published = 1 AND is_in_standby = 1)
+        BEGIN
+            SET @Sql = N'RESTORE DATABASE ' + QUOTENAME(@CopyName) + N' WITH RECOVERY;';
+            EXEC sys.sp_executesql @Sql;
+        END;
+        IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @CopyName AND state = 0 AND is_in_standby = 0)
+        BEGIN
+            SET @Sql = N'ALTER DATABASE ' + QUOTENAME(@CopyName) + N' SET SINGLE_USER WITH ROLLBACK IMMEDIATE;';
+            EXEC sys.sp_executesql @Sql;
+        END;
+        IF DB_ID(@CopyName) IS NOT NULL
+        BEGIN
+            SELECT @DeleteFiles = STRING_AGG(
+                CONVERT(nvarchar(max), CONCAT(N'EXEC master.sys.xp_delete_files ', QUOTENAME(physical_name, ''''), N';')), N' ')
+            FROM sys.master_files WHERE database_id = DB_ID(@CopyName);
+            SET @Sql = N'DROP DATABASE ' + QUOTENAME(@CopyName) + N';';
+            EXEC sys.sp_executesql @Sql;
+            -- Of a database whose restore was cut short SQL Server leaves the files, and they are as large as the source.
+            EXEC sys.sp_executesql @DeleteFiles;
+        END;
+        DELETE FROM bak.Copy WHERE CopyName = @CopyName;
+        EXEC bak.UnlockCopy @CopyName;
+    END TRY
+    BEGIN CATCH
+        EXEC bak.UnlockCopy @CopyName;
+        THROW;
+    END CATCH;
+END;
+GO
+-- Restores a database under another name, as it was at a moment, or as far as the backups go. Of a delayed copy it
+-- only restores the full backup, and in a way that lets more logs follow. bak.RollCopyForward brings those.
+CREATE OR ALTER PROCEDURE bak.RestoreCopy
+    @DatabaseName sysname,
+    @CopyName     sysname,
+    @StopAt       datetime2(3) = NULL,
+    @Purpose      varchar(8) = 'manual'
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Message nvarchar(2048), @Url nvarchar(400), @Type char(1), @StepNo int, @LastStep int;
+    DECLARE @StartedAt datetime2(3), @CompleteUntil datetime2(3), @Sql nvarchar(max), @Moves nvarchar(max), @End nvarchar(400);
+
+    EXEC bak.LockCopy @CopyName;
+    BEGIN TRY
+        IF DB_ID(@CopyName) IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bak.Copy WHERE CopyName = @CopyName)
+            THROW 55044, 'There is a database of that name, and it is not a copy that was made here. It is not touched.', 1;
+        IF @StopAt > DATEADD(SECOND, 1, SYSDATETIME())
+            THROW 55045, 'That moment is still to come.', 1;
+
+        EXEC bak.ReadHeaders @DatabaseName = @DatabaseName, @StopAt = @StopAt;
+        SELECT StepNo, Url, BackupType, StartedAt, CompleteUntil INTO #Step FROM bak.Chain(@DatabaseName, @StopAt);
+        IF @Purpose = 'delayed'
+            DELETE FROM #Step WHERE StepNo > 1;
+        SELECT @LastStep = MAX(StepNo), @StartedAt = MAX(StartedAt) FROM #Step;
+        SELECT @CompleteUntil = MAX(CompleteUntil) FROM #Step WHERE CompleteUntil IS NOT NULL;
+        IF @LastStep IS NULL
+        BEGIN;
+            SET @Message = CONCAT(N'There is no readable full backup of ', @DatabaseName, N' from before that moment.');
+            THROW 55046, @Message, 1;
+        END;
+        -- Said now, and not after an hour of restoring.
+        IF @Purpose <> 'delayed' AND COALESCE(@CompleteUntil, '19000101') < @StopAt
+        BEGIN;
+            SET @Message = CONCAT(
+                N'The backups of ', @DatabaseName, N' lead to ', CONVERT(nvarchar(23), COALESCE(@CompleteUntil, @StartedAt), 121),
+                N' and no further. The next log backup was not taken yet, or it is missing.');
+            THROW 55047, @Message, 1;
+        END;
+
+        -- The files of a copy get names of their own. If there is such a file already, a copy that somebody has dropped by hand
+        -- has left it, and REPLACE writes over it. (Not over one that a database uses: SQL Server refuses that.) A database
+        -- that comes back under its own name gets its own files. If they are still there, a person has to look at them first.
+        CREATE TABLE #File
+        (
+            LogicalName nvarchar(128), PhysicalName nvarchar(260), Type char(1), FileGroupName nvarchar(128),
+            Size numeric(20, 0), MaxSize numeric(20, 0), FileId bigint, CreateLSN numeric(25, 0), DropLSN numeric(25, 0),
+            UniqueId uniqueidentifier, ReadOnlyLSN numeric(25, 0), ReadWriteLSN numeric(25, 0), BackupSizeInBytes bigint,
+            SourceBlockSize int, FileGroupId int, LogGroupGUID uniqueidentifier, DifferentialBaseLSN numeric(25, 0),
+            DifferentialBaseGUID uniqueidentifier, IsReadOnly bit, IsPresent bit, TDEThumbprint varbinary(32),
+            SnapshotUrl nvarchar(360)
+        );
+        SELECT @Url = Url FROM #Step WHERE StepNo = 1;
+        INSERT INTO #File
+        EXEC sys.sp_executesql N'RESTORE FILELISTONLY FROM URL = @Url;', N'@Url nvarchar(400)', @Url = @Url;
+        SELECT @Moves = STRING_AGG(CONVERT(nvarchar(max), CONCAT(N', MOVE ', QUOTENAME(LogicalName, ''''), N' TO ', QUOTENAME(
+            IIF(@CopyName = @DatabaseName, PhysicalName, CONCAT(N'/sql/', IIF(Type = 'L', N'log/', N'data/'), @CopyName, N'_', FileId,
+                IIF(Type = 'L', N'.ldf', N'.mdf'))), ''''))), N'')
+        FROM #File;
+
+        IF EXISTS (SELECT 1 FROM bak.Copy WHERE CopyName = @CopyName)
+            EXEC bak.DropCopy @CopyName = @CopyName;
+        INSERT INTO bak.Copy (CopyName, SourceName, Purpose, ReachedAt)
+        VALUES (@CopyName, @DatabaseName, @Purpose, COALESCE(IIF(@Purpose = 'delayed', @StartedAt, @StopAt), @CompleteUntil, @StartedAt));
+
+        -- Every log is restored with the same wish: stop at the moment and open the database. A log that ends before the
+        -- moment leaves the database waiting for the next one.
+        SET @End = CASE
+            WHEN @Purpose = 'delayed' THEN CONCAT(N'STANDBY = N''/sql/work/', @CopyName, N'.undo''')
+            WHEN @StopAt IS NULL THEN N'NORECOVERY'
+            ELSE CONCAT(N'RECOVERY, STOPAT = ''', CONVERT(nvarchar(23), @StopAt, 126), N'''')
+        END;
+        DECLARE Steps CURSOR LOCAL STATIC FOR SELECT StepNo, Url, BackupType FROM #Step ORDER BY StepNo;
+        OPEN Steps;
+        FETCH NEXT FROM Steps INTO @StepNo, @Url, @Type;
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            SET @Sql = CONCAT(N'RESTORE ', IIF(@Type = 'D', N'DATABASE ', N'LOG '), QUOTENAME(@CopyName), N' FROM URL = @Url WITH ',
+                IIF(@Type = 'D' AND @Purpose <> 'delayed', N'NORECOVERY', @End), N', CHECKSUM', IIF(@Type = 'D', @Moves, N''),
+                IIF(@Type = 'D' AND @CopyName <> @DatabaseName, N', REPLACE', N''), N';');
+            EXEC sys.sp_executesql @Sql, N'@Url nvarchar(400)', @Url = @Url;
+            IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @CopyName AND state = 0)
+                BREAK;
+            FETCH NEXT FROM Steps INTO @StepNo, @Url, @Type;
+        END;
+
+        -- Still waiting: nothing was asked for but the end, or nothing has happened between the moment and the end of the
+        -- last log. That log is known to be complete, so this is the state at the moment.
+        IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @CopyName AND state = 1)
+        BEGIN
+            SET @Sql = N'RESTORE DATABASE ' + QUOTENAME(@CopyName) + N' WITH RECOVERY;';
+            EXEC sys.sp_executesql @Sql;
+        END;
+        EXEC bak.UnlockCopy @CopyName;
+    END TRY
+    BEGIN CATCH
+        EXEC bak.UnlockCopy @CopyName;
+        THROW;
+    END CATCH;
+END;
+GO
+-- Brings a database back that is gone, under its own name and as far as the backups go. Returns how far that was.
+CREATE OR ALTER PROCEDURE bak.RestoreLost
+    @DatabaseName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    IF DB_ID(@DatabaseName) IS NOT NULL
+        THROW 55058, 'There is a database of that name. To see its past, restore it under another one with bak.RestoreCopy.', 1;
+
+    EXEC bak.RestoreCopy @DatabaseName = @DatabaseName, @CopyName = @DatabaseName;
+    -- From now on it is not a copy but the database, and bak.DropCopy must not drop it.
+    DELETE FROM bak.Copy OUTPUT deleted.ReachedAt WHERE CopyName = @DatabaseName;
+    EXEC cfg.Apply;
+END;
+GO

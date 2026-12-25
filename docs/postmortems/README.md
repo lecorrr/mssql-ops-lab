@@ -7,6 +7,7 @@ it happened, and which test, alert or guard keeps it from coming back.
 | What | What it cost, or would have |
 |---|---|
 | [01 A changed timeout](01-a-changed-timeout.md) | 75 seconds without sales, for a setting that should have changed nothing |
+| [03 The silent two seconds](03-the-silent-two-seconds.md) | A restore without an error, and without the last confirmed sales |
 | [13 The checks that were in the way](13-the-checks-in-the-way.md) | Two minutes without sales when the primary hangs, and a first repair that was only lucky |
 | [14 The log backup that waited for its turn](14-the-missed-turn.md) | 25 minutes without a log backup, where five are promised |
 | [15 The cluster that took its time](15-the-cluster-that-took-its-time.md) | Ten seconds more in a failover whenever the servers are busy, and after some starts in every one |

@@ -4,6 +4,7 @@ import datetime as dt
 import io
 import time
 import uuid
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -11,13 +12,84 @@ from minio.commonconfig import COMPLIANCE
 from minio.error import S3Error
 from minio.retention import Retention
 
-from opslab import backups, lab, sql, store
+from opslab import backups, group, lab, sql, store
+
+COPY = "service_manual_test"
+
+
+def mark(service_admin: sql.Session) -> tuple[str, dt.datetime]:
+    """Writes a row that can be recognised, and returns a moment right after it."""
+    code = f"T-{uuid.uuid4().hex[:12]}"
+    service_admin.run("INSERT INTO repair.Part (Code, Name, Price, InStock) VALUES (%s, N'Позначка', 1, 0)", (code,))
+    # The log has its times from another clock than this one. Usually they are less than 10 ms apart.
+    service_admin.run("WAITFOR DELAY '00:00:00.100'")
+    moment = service_admin.value("SELECT SYSDATETIME() AS now")
+    service_admin.run("WAITFOR DELAY '00:00:00.100'")
+    return code, moment
+
+
+def marks_in(toolbox: sql.Session, database: str, codes: list[str]) -> set[str]:
+    wanted = ", ".join(["%s"] * len(codes))
+    return {
+        row["Code"]
+        for row in toolbox.rows(f"SELECT Code FROM [{database}].repair.Part WHERE Code IN ({wanted})", codes)
+    }
 
 
 def log_backup() -> str:
     server = backups.back_up("LOG", "service")
     backups.refresh_catalog()
     return server
+
+
+def restore(toolbox: sql.Session, moment: dt.datetime) -> None:
+    toolbox.run("EXEC bak.RestoreCopy N'service', %s, %s", (COPY, moment.isoformat()[:23]))
+
+
+@pytest.fixture
+def _no_copy_stays(toolbox: sql.Session) -> Iterator[None]:
+    yield
+    toolbox.run("IF EXISTS (SELECT 1 FROM bak.Copy WHERE CopyName = %s) EXEC bak.DropCopy %s", (COPY, COPY))
+
+
+@pytest.mark.usefixtures("_no_copy_stays")
+def test_a_copy_is_the_database_as_it_was_at_the_moment(service_admin: sql.Session, toolbox: sql.Session) -> None:
+    before, moment = mark(service_admin)
+    after, _ = mark(service_admin)
+    # At once: a secondary makes this backup, and has not yet repeated what the primary has confirmed.
+    server = log_backup()
+    restore(toolbox, moment)
+
+    assert marks_in(toolbox, COPY, [before, after]) == {before}
+    assert server != group.primary(), "a secondary makes the backups while there is one"
+
+
+@pytest.mark.usefixtures("_no_copy_stays")
+def test_a_moment_after_which_nothing_happened_can_be_restored(
+    service_admin: sql.Session, toolbox: sql.Session
+) -> None:
+    last, moment = mark(service_admin)
+    log_backup()
+    restore(toolbox, moment)
+    assert marks_in(toolbox, COPY, [last]) == {last}
+
+
+def test_a_moment_that_no_backup_has_yet_is_refused(service_admin: sql.Session, toolbox: sql.Session) -> None:
+    log_backup()
+    _, moment = mark(service_admin)
+    with pytest.raises(sql.SqlError, match="and no further") as error:
+        restore(toolbox, moment)
+    assert error.value.number == 55047
+
+
+@pytest.mark.parametrize("name", ["dba", "master"])
+def test_a_restore_never_replaces_a_database_it_did_not_make(toolbox: sql.Session, name: str) -> None:
+    with pytest.raises(sql.SqlError) as error:
+        toolbox.run("EXEC bak.RestoreCopy @DatabaseName = N'service', @CopyName = %s", (name,))
+    assert error.value.number == 55044
+    with pytest.raises(sql.SqlError) as error:
+        toolbox.run("EXEC bak.DropCopy %s", (name,))
+    assert error.value.number == 55043
 
 
 def test_an_empty_list_does_not_empty_the_catalog(toolbox: sql.Session) -> None:
@@ -31,6 +103,53 @@ def last_run(toolbox: sql.Session) -> sql.Row:
         "SELECT TOP (1) RunId, Outcome, Detail FROM ops.Run WHERE Task = N'delayed copy' AND DatabaseName = N'service'"
         " ORDER BY RunId DESC"
     )[0]
+
+
+@pytest.fixture
+def lost(toolbox: sql.Session) -> Iterator[str]:
+    """A small database of this server's own that has a full backup and one of its log, and then is gone."""
+    name = "lost_test"
+    toolbox.run(f"DROP DATABASE IF EXISTS {name}; CREATE DATABASE {name}; ALTER DATABASE {name} SET RECOVERY FULL")
+    toolbox.run(
+        "INSERT INTO bak.Policy (DatabaseName, LogEveryMin, FullEveryH, OneEach, Reason)"
+        " VALUES (%s, 1440, 744, 0, N'A test')",
+        (name,),
+    )
+    try:
+        toolbox.run(f"EXEC {name}.sys.sp_executesql N'CREATE TABLE dbo.Row (Id int NOT NULL)'")
+        toolbox.run("EXEC bak.BackupDatabases 'FULL', %s, @StartChain = 1", (name,))
+        toolbox.run(f"INSERT INTO {name}.dbo.Row (Id) VALUES (1)")
+        toolbox.run("EXEC bak.BackupDatabases 'LOG', %s", (name,))
+        toolbox.run(f"DROP DATABASE {name}")
+        backups.refresh_catalog()
+        yield name
+    finally:
+        toolbox.run(f"DROP DATABASE IF EXISTS {name}")
+        toolbox.run(
+            "DELETE FROM bak.Policy WHERE DatabaseName = %s; DELETE FROM bak.Copy WHERE CopyName = %s", (name, name)
+        )
+        toolbox.run("DELETE FROM ops.Run WHERE DatabaseName = %s", (name,))
+
+
+@pytest.mark.usefixtures("_no_copy_stays")
+def test_a_lost_database_comes_back_and_its_next_backups_can_be_restored_too(lost: str, toolbox: sql.Session) -> None:
+    """The first log backup after a restore begins before the split in the database's history and ends after it."""
+    toolbox.run("EXEC bak.RestoreLost %s", (lost,))
+    assert toolbox.value(f"SELECT COUNT(*) AS n FROM {lost}.dbo.Row") == 1
+    with pytest.raises(sql.SqlError) as error:
+        toolbox.run("EXEC bak.RestoreLost %s", (lost,))
+    assert error.value.number == 55058
+
+    toolbox.run("EXEC bak.BackupDatabases 'FULL', %s, @StartChain = 1", (lost,))
+    toolbox.run("WAITFOR DELAY '00:00:01.500'")  # a full backup's end is only known to the second
+    toolbox.run(f"INSERT INTO {lost}.dbo.Row (Id) VALUES (2)")
+    toolbox.run("WAITFOR DELAY '00:00:00.100'")
+    moment = toolbox.value("SELECT SYSDATETIME() AS now")
+    toolbox.run("WAITFOR DELAY '00:00:00.100'; EXEC bak.BackupDatabases 'LOG', %s", (lost,))
+    backups.refresh_catalog()
+    toolbox.run("EXEC bak.CheckChains")
+    toolbox.run("EXEC bak.RestoreCopy %s, %s, %s", (lost, COPY, moment.isoformat()[:23]))
+    assert toolbox.value(f"SELECT COUNT(*) AS n FROM {COPY}.dbo.Row") == 2
 
 
 @pytest.mark.usefixtures("_no_copy_stays")
