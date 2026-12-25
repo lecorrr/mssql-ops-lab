@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from opslab import dashboards, lab, monitoring, ssis
+from opslab import dashboards, lab, measurements, monitoring, ssis
+from opslab.errors import LabError
 
 
 @pytest.mark.parametrize(
@@ -43,3 +44,17 @@ def test_the_table_of_alerts_shows_what_each_of_them_is_about() -> None:
     mentioned = set(re.findall(r"\$labels\.(\w+)", rules))
     assert mentioned
     assert mentioned <= set(monitoring.ABOUT)
+
+
+def test_the_numbers_in_the_documentation_are_the_measured_ones() -> None:
+    pages = measurements.pages()
+    assert pages
+    texts = {page.name: page.read_text(encoding="utf-8") for page in pages}
+    assert [name for name, text in texts.items() if measurements.filled(text) != text] == [], "run: make generate"
+
+
+def test_a_table_that_nobody_can_make_is_an_error() -> None:
+    with pytest.raises(LabError, match="There is no table 'weather'"):
+        measurements.filled("<!-- measured: weather -->\n<!-- end -->")
+    with pytest.raises(LabError, match=r"cases/nothing\.json is missing"):
+        measurements.filled("<!-- measured: case nothing -->\n<!-- end -->")

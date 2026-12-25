@@ -20,6 +20,7 @@ from opslab import (
     install,
     lab,
     lifecycle,
+    measurements,
     packages,
     patch,
     promises,
@@ -244,6 +245,10 @@ def _dashboards(_: argparse.Namespace) -> None:
     console.say("\n".join(dashboards.write_all()))
 
 
+def _numbers(_: argparse.Namespace) -> None:
+    console.say("\n".join(measurements.write_all()) or "The documentation has the numbers that were measured last")
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="opslab", description=__doc__)
     top.add_argument("--version", action="version", version=f"mssql-ops-lab {__version__}")
@@ -332,6 +337,7 @@ def _to_build(add: Add) -> None:
     add("servers", _servers, "start the servers and give all of them their settings, logins and jobs")
     add("ssis", _ssis, "write the packages of Integration Services to ssis/")
     add("dashboards", _dashboards, "write Grafana's dashboards to monitoring/")
+    add("numbers", _numbers, "write what was measured into the documentation")
 
 
 def _add_scale(command: argparse.ArgumentParser) -> None:
