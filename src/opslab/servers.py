@@ -18,8 +18,9 @@ ALONE = "/etc/opslab-works-alone"
 
 
 def wait_for_boot(server: str) -> None:
-    """'degraded' means that a unit failed, and a server should not be handed over like that. The load of the warehouse
-    does not count: it has an alert of its own, and a price list that was refused says nothing about the server.
+    """'degraded' means that a unit failed, and a server should not be handed over like that. What a timer starts does
+    not count. It gets its next chance without us, and there is an alert if it goes on failing. The list of the backups
+    is read every minute, also in a lab that is half built and has no database for it.
     """
     deadline = time.monotonic() + BOOT_TIMEOUT_S
     state = "no answer"
@@ -30,7 +31,7 @@ def wait_for_boot(server: str) -> None:
             return
         if state == "degraded":
             failed = shell.on_server(server, "systemctl --failed --no-legend --plain || true").splitlines()
-            if {line.split()[0] for line in failed} <= {lab.WAREHOUSE_SERVICE}:
+            if {line.split()[0] for line in failed} <= {lab.CATALOG_SERVICE, lab.WAREHOUSE_SERVICE}:
                 return
             raise LabError(f"{server} started, but not all of it works:\n" + "\n".join(failed))
         time.sleep(0.5)

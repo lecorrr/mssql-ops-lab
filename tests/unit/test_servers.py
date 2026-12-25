@@ -1,5 +1,6 @@
 """Starting the servers, without any."""
 
+import contextlib
 import os
 import re
 import subprocess
@@ -39,6 +40,32 @@ def test_nobody_waits_for_a_sql_server_that_has_died(tmp_path: Path) -> None:
     gone = subprocess.Popen(["true"])
     gone.wait()
     assert not _is_still_waiting(tmp_path, log="Starting up database master.", process=gone.pid)
+
+
+@pytest.mark.parametrize(
+    ("failed", "is_ready"),
+    [
+        ([lab.CATALOG_SERVICE], True),
+        ([lab.CATALOG_SERVICE, lab.WAREHOUSE_SERVICE], True),
+        (["pacemaker.service"], False),
+    ],
+)
+def test_what_a_timer_starts_again_does_not_stop_a_start(
+    failed: list[str], is_ready: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lab that was half built refused to go on: the list of backups was read before there was a database for it."""
+
+    def on_server(_: str, script: str) -> str:
+        return "degraded" if "is-system-running" in script else "\n".join(f"{unit} loaded failed" for unit in failed)
+
+    monkeypatch.setattr(shell, "on_server", on_server)
+    with contextlib.nullcontext() if is_ready else pytest.raises(LabError, match=f"not all of it works:\n{failed[0]}"):
+        servers.wait_for_boot("sql4")
+
+
+def test_all_services_that_a_timer_starts_are_known() -> None:
+    timers = (lab.ROOT / "infra/ansible").rglob("*.timer")
+    assert {f"{timer.stem}.service" for timer in timers} == {lab.CATALOG_SERVICE, lab.WAREHOUSE_SERVICE}
 
 
 def test_the_start_waits_longer_than_the_servers_themselves() -> None:
