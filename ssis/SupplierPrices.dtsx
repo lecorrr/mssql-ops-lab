@@ -9,7 +9,7 @@
     </DTS:ConnectionManager>
     <DTS:ConnectionManager DTS:refId="Package.ConnectionManagers[Price list]" DTS:CreationName="FLATFILE" DTS:DTSID="{ED9DD514-E39C-576C-8BF8-B6843D0F5A5D}" DTS:ObjectName="Price list">
       <DTS:ObjectData>
-        <DTS:ConnectionManager DTS:Format="Delimited" DTS:LocaleID="1058" DTS:HeaderRowDelimiter="_x000D__x000A_" DTS:ColumnNamesInFirstDataRow="True" DTS:RowDelimiter="" DTS:TextQualifier="_x0022_" DTS:CodePage="1251" DTS:ConnectionString="C:\srv\etl\work\prices.csv">
+        <DTS:ConnectionManager DTS:Format="Delimited" DTS:LocaleID="1058" DTS:HeaderRowDelimiter="_x000D__x000A_" DTS:ColumnNamesInFirstDataRow="True" DTS:RowDelimiter="" DTS:TextQualifier="_x0022_" DTS:CodePage="1251" DTS:ConnectionString="C:\tmp\prices.csv">
           <DTS:FlatFileColumns>
             <DTS:FlatFileColumn DTS:ColumnType="Delimited" DTS:TextQualified="True" DTS:ObjectName="Article" DTS:CreationName="" DTS:ColumnDelimiter="_x003B_" DTS:MaximumWidth="25" DTS:DataType="130" DTS:DTSID="{5973694E-756F-5FC8-8EB6-0058CF3319B7}" />
             <DTS:FlatFileColumn DTS:ColumnType="Delimited" DTS:TextQualified="True" DTS:ObjectName="Name" DTS:CreationName="" DTS:ColumnDelimiter="_x003B_" DTS:MaximumWidth="200" DTS:DataType="130" DTS:DTSID="{A03746D3-64C4-56F5-9968-28D9156A75FE}" />

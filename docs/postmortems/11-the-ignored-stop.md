@@ -22,3 +22,6 @@ row.
 - A small addition to the service, `ExecStartPost`, waits until SQL Server accepts logins. Only then is it "running" for
   systemd, and nothing stops it before that: `infra/ansible/roles/engine`.
 - All settings that need a restart are made before the first start, so a new server needs no second one.
+- `dtexec` of Integration Services does the same, and SQL Server cannot stop before a load that writes to it.
+  `make stop` in the wrong second took 92 seconds instead of 11. Now a load gets ten seconds, and what it has not
+  finished is done again by the next one.

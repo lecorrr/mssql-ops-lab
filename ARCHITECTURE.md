@@ -65,7 +65,7 @@ SQL Server without changing its databases.
 | All three, with their disks | Nobody can sell, and the last minutes are gone | Nothing | [all-servers-gone](docs/runbooks/all-servers-gone.md) |
 | The backup store | Nothing | Every backup is tried again a minute later. The logs grow meanwhile | After ten minutes somebody is called: [backup-too-old](docs/runbooks/backup-too-old.md) |
 | The recovery server | The website shows old states, reports old numbers | The primary keeps the log of `service` until replication has read it | [server-down](docs/runbooks/server-down.md) |
-| A load of the warehouse, in the middle | Nothing | What had arrived is in tables that nobody reads. The next load begins where the last whole one ended | If it fails again: [warehouse-load](docs/runbooks/warehouse-load.md) |
+| A load of the warehouse, in the middle | Nothing | What had arrived is in tables that nobody reads. The next load begins where the last whole one ended, and with the price list that was being read | If it fails again: [warehouse-load](docs/runbooks/warehouse-load.md) |
 | The program that asks the servers for numbers | Nothing | An alert that says that all others mean nothing now | [monitoring-blind](docs/runbooks/monitoring-blind.md). `uv run opslab status` does not need the monitoring |
 | Prometheus, Alertmanager or the mail | Nothing | **Nothing, and nobody is told.** In a company something outside would have to watch them | `uv run opslab verify` finds it, but somebody has to ask |
 | `opslab` itself, in the middle of its work | Depends on the work | Nothing goes on alone | Give the same command again. It looks at what is there and does the rest |

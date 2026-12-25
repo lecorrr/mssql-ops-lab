@@ -9,6 +9,9 @@ Type=oneshot
 User=etl
 ExecStart=/usr/local/bin/load-warehouse
 TimeoutStartSec=30min
+# In its first seconds dtexec ignores a request to stop, and SQL Server cannot stop before it. A load can be cut off at any
+# moment: what it has not finished is undone, and the next one does it again.
+TimeoutStopSec=10
 NoNewPrivileges=true
 ProtectHome=true
 PrivateTmp=true

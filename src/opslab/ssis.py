@@ -21,7 +21,7 @@ CONNECTIONS = {
 # A package has its connections without a login. Beside it there is a configuration with one, and Ansible puts the
 # password in when it copies that to the server.
 LOGIN = "User ID=etl;Password={{ passwords.etl | e }};"
-PRICES_FILE = "C:\\srv\\etl\\work\\prices.csv"
+PRICES_FILE = "C:\\tmp\\prices.csv"
 
 
 def dimensions() -> Package:

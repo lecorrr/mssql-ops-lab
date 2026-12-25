@@ -17,8 +17,11 @@ run() {
 
 run Dimensions || failed=1
 run Sales || failed=1
+# A price list is refused for what is in it, and not because a server was away. So it waits until all of this has worked.
+((failed == 0)) || exit 1
 
-for file in /srv/etl/inbox/*.csv; do
+# What is in work was cut off, and nobody else remembers it. To load it a second time changes nothing.
+for file in /srv/etl/work/*.csv /srv/etl/inbox/*.csv; do
     [[ -e "$file" ]] || continue
     name=$(basename "$file")
     # The name goes on a command line and comes from outside.
@@ -28,9 +31,11 @@ for file in /srv/etl/inbox/*.csv; do
         failed=1
         continue
     fi
-    mv -- "$file" /srv/etl/work/prices.csv
+    work=/srv/etl/work/$name
+    [[ "$file" == "$work" ]] || mv -- "$file" "$work"
+    cp -- "$work" /tmp/prices.csv  # The package always reads this one, and /tmp is empty in every run.
     folder=archive
     run SupplierPrices /Set "\\Package.Variables[User::FileName].Properties[Value];$name" || { folder=refused; failed=1; }
-    mv -- /srv/etl/work/prices.csv "/srv/etl/$folder/$(date -u +%Y%m%dT%H%M%S)_$name"
+    mv -- "$work" "/srv/etl/$folder/$(date -u +%Y%m%dT%H%M%S)_$name"
 done
 exit "$failed"

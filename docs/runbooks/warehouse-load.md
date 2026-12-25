@@ -32,6 +32,9 @@ uv run opslab shell sql4 "systemctl start warehouse-load.service"
 | 57006, "not all rows have arrived" | The connection broke in the middle. Start it again |
 | a login or a certificate | `uv run opslab servers` brings both back |
 
+Price lists wait in `/srv/etl/inbox` until the other two packages have worked. One that was cut off while it was read
+lies in `/srv/etl/work`, and the next run begins with it.
+
 After the databases of the group came out of a backup there is nothing to do. The next run notices that the numbers of
 its last run belong to another history, and reads everything again.
 

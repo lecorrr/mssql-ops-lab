@@ -2,6 +2,7 @@
 
 import datetime as dt
 import json
+import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -159,6 +160,44 @@ def test_a_file_that_is_mostly_nonsense_is_refused_whole(loads: TwoLoads, dwh: s
     assert "20 of 20 lines make no sense" in loads.error_of_second
     assert _last_price_list(dwh)["Outcome"] == "failed"
     assert dwh.value("SELECT COUNT(*) AS n FROM fact.SupplierPrice") == loads.prices_after_first
+
+
+def _files(folder: str) -> str:
+    return shell.on_server(lab.RECOVERY.name, f"ls -A /srv/etl/{folder}")
+
+
+def test_a_price_list_waits_when_the_rest_does_not_work(dwh: sql.Session) -> None:
+    """There is nothing wrong with it. If it were refused then, nobody would load it any more."""
+    before = _last_price_list(dwh)["RunId"]
+    away = "mv /opt/etl/Dimensions.dtsx /opt/etl/away.dtsx"
+    back = "mv /opt/etl/away.dtsx /opt/etl/Dimensions.dtsx"
+    shell.on_server(lab.RECOVERY.name, away)
+    try:
+        warehouse.receive("prices_waiting.csv", warehouse.price_list([("X-1", "?", Decimal(1), DAY)]))
+        with pytest.raises(LabError):
+            warehouse.load()
+        assert _files("inbox") == "prices_waiting.csv\n"
+        assert _last_price_list(dwh)["RunId"] == before
+    finally:
+        shell.on_server(lab.RECOVERY.name, f"{back}; rm --force /srv/etl/inbox/prices_waiting.csv")
+
+
+def test_a_price_list_that_was_cut_off_is_loaded_by_the_next_run(dwh: sql.Session) -> None:
+    """`make stop` in the wrong second took 90 seconds, and the list that was being read was never seen again."""
+    known = dwh.rows("SELECT TOP (1) Article, Name FROM dim.Item WHERE Article <> N'' ORDER BY ItemKey")[0]
+    row = (known["Article"], known["Name"], Decimal("1250.50"), DAY)
+    warehouse.receive("prices_cut.csv", warehouse.price_list([row]))
+    reading = "for _ in $(seq 1200); do [ -e /srv/etl/work/prices_cut.csv ] && exit; sleep 0.1; done; exit 1"
+    shell.on_server(lab.RECOVERY.name, f"systemctl start --no-block {lab.WAREHOUSE_SERVICE}; {reading}", timeout_s=180)
+    began = time.monotonic()
+    shell.on_server(lab.RECOVERY.name, f"systemctl stop {lab.WAREHOUSE_SERVICE}")
+    assert time.monotonic() - began < 20, "SQL Server cannot stop before the load has"
+    assert _files("work") == "prices_cut.csv\n"
+
+    warehouse.load()
+    run = _last_price_list(dwh)
+    assert (run["FileName"], run["Outcome"]) == ("prices_cut.csv", "succeeded")
+    assert _files("work") == ""
 
 
 @pytest.mark.parametrize(
