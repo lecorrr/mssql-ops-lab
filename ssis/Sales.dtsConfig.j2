@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<DTSConfiguration>
+  <Configuration ConfiguredType="Property" Path="\Package.Connections[Primary].Properties[ConnectionString]" ValueType="String">
+    <ConfiguredValue>Data Source=trade-ag;Initial Catalog=trade;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;User ID=etl;Password={{ passwords.etl | e }};</ConfiguredValue>
+  </Configuration>
+  <Configuration ConfiguredType="Property" Path="\Package.Connections[Replica].Properties[ConnectionString]" ValueType="String">
+    <ConfiguredValue>Data Source=trade-ag;Initial Catalog=trade;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;Application Intent=ReadOnly;User ID=etl;Password={{ passwords.etl | e }};</ConfiguredValue>
+  </Configuration>
+  <Configuration ConfiguredType="Property" Path="\Package.Connections[Warehouse].Properties[ConnectionString]" ValueType="String">
+    <ConfiguredValue>Data Source=sql4;Initial Catalog=dwh;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;User ID=etl;Password={{ passwords.etl | e }};</ConfiguredValue>
+  </Configuration>
+</DTSConfiguration>

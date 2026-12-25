@@ -15,6 +15,7 @@ from opslab import (
     packages,
     pruning,
     replication,
+    ssis,
     store,
     turn,
     vault,
@@ -85,6 +86,10 @@ def _explain(arguments: argparse.Namespace) -> None:
     console.table(header, rows)
 
 
+def _ssis(_: argparse.Namespace) -> None:
+    console.say("\n".join(ssis.write_all()))
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="opslab", description=__doc__)
     top.add_argument("--version", action="version", version=f"mssql-ops-lab {__version__}")
@@ -123,6 +128,7 @@ def _to_build(add: Add) -> None:
     add("packages", _packages, "download Microsoft's packages and check their checksums")
     command = add("secrets", _secrets, "make the passwords, keys and certificates that are missing")
     command.add_argument("--renew", action="store_true", help="also new certificates for the servers and the store")
+    add("ssis", _ssis, "write the packages of Integration Services to ssis/")
 
 
 def _add_scale(command: argparse.ArgumentParser) -> None:

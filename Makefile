@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help sell load prune explain secrets packages lint test test-lab check
+.PHONY: help sell load prune explain secrets packages generate lint test test-lab check
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and pytest plugins ahead of
 # the virtual environment's.
@@ -19,6 +19,7 @@ help:
 	@echo ""
 	@echo "secrets    passwords, keys and certificates that are missing"
 	@echo "packages   download Microsoft's packages and check their checksums"
+	@echo "generate   write ssis/, monitoring/grafana/dashboards/ and the measured numbers in docs/"
 	@echo "check      lint and test, without the lab"
 	@echo "test-lab   the tests that need the lab to be up"
 	@echo ""
@@ -35,6 +36,9 @@ load:
 
 explain:
 	$(OPSLAB) explain $(TABLE)
+
+generate:
+	$(OPSLAB) ssis
 
 lint:
 	uv run --locked ruff format --check .
