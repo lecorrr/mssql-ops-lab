@@ -1,0 +1,380 @@
+<?xml version="1.0"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" DTS:refId="Package" DTS:CreationName="Microsoft.Package" DTS:ExecutableType="Microsoft.Package" DTS:ObjectName="Dimensions" DTS:Description="Copies items, shops and customers from the trade system" DTS:DTSID="{30A63072-3C70-59D0-906E-7B43928E7753}" DTS:VersionGUID="{C59DCE2D-6C2B-5509-BA33-E1A56643BCCF}" DTS:VersionBuild="1" DTS:LocaleID="1033" DTS:PackageType="5" DTS:ProtectionLevel="0" DTS:LastModifiedProductVersion="16.0.4215.2">
+  <DTS:Property DTS:Name="PackageFormatVersion">8</DTS:Property>
+  <DTS:ConnectionManagers>
+    <DTS:ConnectionManager DTS:refId="Package.ConnectionManagers[Replica]" DTS:CreationName="OLEDB" DTS:DTSID="{C10EC13B-C374-5DD0-BBDE-0D767180C5F5}" DTS:ObjectName="Replica">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager DTS:ConnectionString="Data Source=trade-ag;Initial Catalog=trade;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;Application Intent=ReadOnly;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+    <DTS:ConnectionManager DTS:refId="Package.ConnectionManagers[Warehouse]" DTS:CreationName="OLEDB" DTS:DTSID="{E0C570D7-74AC-5142-9396-0834EC93A102}" DTS:ObjectName="Warehouse">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager DTS:ConnectionString="Data Source=sql4;Initial Catalog=dwh;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+  </DTS:ConnectionManagers>
+  <DTS:Variables>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{2B4D8905-A631-552D-AD2A-FCFC560B20A5}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="RunId">
+      <DTS:VariableValue DTS:DataType="3">0</DTS:VariableValue>
+    </DTS:Variable>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{D1176784-A064-572E-88BD-0D51EDFE3791}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="Items">
+      <DTS:VariableValue DTS:DataType="3">0</DTS:VariableValue>
+    </DTS:Variable>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{EF3B923D-A7C9-5993-9799-EF6C92F85E7A}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="Shops">
+      <DTS:VariableValue DTS:DataType="3">0</DTS:VariableValue>
+    </DTS:Variable>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{78FC90D6-3B20-57AE-AD49-55EA4EDCBA4A}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="Customers">
+      <DTS:VariableValue DTS:DataType="3">0</DTS:VariableValue>
+    </DTS:Variable>
+  </DTS:Variables>
+  <DTS:Executables>
+    <DTS:Executable DTS:refId="Package\Begin" DTS:CreationName="Microsoft.ExecuteSQLTask" DTS:ExecutableType="Microsoft.ExecuteSQLTask" DTS:ObjectName="Begin" DTS:Description="Begin" DTS:DTSID="{FE115151-DA37-58FC-8181-558F1F449CED}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData SQLTask:Connection="{E0C570D7-74AC-5142-9396-0834EC93A102}" SQLTask:SqlStatementSource="EXEC etl.StartRun @Package = 'Dimensions'" SQLTask:ResultType="ResultSetType_SingleRow">
+          <SQLTask:ResultBinding SQLTask:ResultName="0" SQLTask:DtsVariableName="User::RunId" />
+        </SQLTask:SqlTaskData>
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:refId="Package\Copy the lists" DTS:CreationName="Microsoft.Pipeline" DTS:ExecutableType="Microsoft.Pipeline" DTS:ObjectName="Copy the lists" DTS:Description="Copy the lists" DTS:DTSID="{3708CF06-50C5-5F36-87E1-2AAF8FAD2AE1}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <pipeline version="1">
+          <components>
+            <component refId="Package\Copy the lists\Items in the trade system" componentClassID="Microsoft.OLEDBSource" contactInfo="OLE DB Source;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;7" description="OLE DB Source" name="Items in the trade system" usesDispositions="true" version="7">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset" />
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand">SELECT _IDRRef AS Ref, _Code AS Code, _Description AS Name, CONVERT(bit, _Marked) AS IsDeleted, _Fld11 AS Article FROM dbo._Reference10</property>
+                <property dataType="System.String" name="SqlCommandVariable" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">2</property>
+                <property dataType="System.String" name="ParameterMapping" />
+              </properties>
+              <connections>
+                <connection refId="Package\Copy the lists\Items in the trade system.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Replica]" connectionManagerRefId="Package.ConnectionManagers[Replica]" />
+              </connections>
+              <outputs>
+                <output refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output]" name="OLE DB Source Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" name="Ref" externalMetadataColumnId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Ref]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Code]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Code]" name="Code" externalMetadataColumnId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Code]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="wstr" length="11" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Name]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Name]" name="Name" externalMetadataColumnId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Name]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="wstr" length="100" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" name="IsDeleted" externalMetadataColumnId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[IsDeleted]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bool" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Article]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Article]" name="Article" externalMetadataColumnId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Article]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="wstr" length="25" />
+                  </outputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Code]" name="Code" dataType="wstr" length="11" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Name]" name="Name" dataType="wstr" length="100" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Article]" name="Article" dataType="wstr" length="25" />
+                  </externalMetadataColumns>
+                </output>
+                <output refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output]" isErrorOut="true" name="OLE DB Source Error Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Ref]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Code]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Code]" name="Code" dataType="wstr" length="11" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Name]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Name]" name="Name" dataType="wstr" length="100" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[IsDeleted]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Article]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[Article]" name="Article" dataType="wstr" length="25" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Count items" componentClassID="Microsoft.RowCount" contactInfo="Row Count;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;0" description="Row Count" name="Count items">
+              <properties>
+                <property dataType="System.String" name="VariableName">User::Items</property>
+              </properties>
+              <inputs>
+                <input refId="Package\Copy the lists\Count items.Inputs[Row Count Input 1]" hasSideEffects="true" name="Row Count Input 1">
+                  <externalMetadataColumns />
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy the lists\Count items.Outputs[Row Count Output 1]" name="Row Count Output 1" synchronousInputId="Package\Copy the lists\Count items.Inputs[Row Count Input 1]">
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Staging for items" componentClassID="Microsoft.OLEDBDestination" contactInfo="OLE DB Destination;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;4" description="OLE DB Destination" name="Staging for items" usesDispositions="true" version="4">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset">[stage].[Item]</property>
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">3</property>
+                <property dataType="System.Boolean" name="FastLoadKeepIdentity">false</property>
+                <property dataType="System.Boolean" name="FastLoadKeepNulls">true</property>
+                <property dataType="System.String" name="FastLoadOptions">TABLOCK,CHECK_CONSTRAINTS</property>
+                <property dataType="System.Int32" name="FastLoadMaxInsertCommitSize">2147483647</property>
+              </properties>
+              <connections>
+                <connection refId="Package\Copy the lists\Staging for items.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Warehouse]" connectionManagerRefId="Package.ConnectionManagers[Warehouse]" />
+              </connections>
+              <inputs>
+                <input refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input]" name="OLE DB Destination Input" hasSideEffects="true" errorOrTruncationOperation="Insert" errorRowDisposition="FailComponent">
+                  <inputColumns>
+                    <inputColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].Columns[Ref]" cachedName="Ref" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" externalMetadataColumnId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Ref]" cachedDataType="bytes" cachedLength="16" />
+                    <inputColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].Columns[Code]" cachedName="Code" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Code]" externalMetadataColumnId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Code]" cachedDataType="wstr" cachedLength="11" />
+                    <inputColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].Columns[Name]" cachedName="Name" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Name]" externalMetadataColumnId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Name]" cachedDataType="wstr" cachedLength="100" />
+                    <inputColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].Columns[IsDeleted]" cachedName="IsDeleted" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" externalMetadataColumnId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[IsDeleted]" cachedDataType="bool" />
+                    <inputColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].Columns[Article]" cachedName="Article" lineageId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output].Columns[Article]" externalMetadataColumnId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Article]" cachedDataType="wstr" cachedLength="25" />
+                  </inputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Code]" name="Code" dataType="wstr" length="11" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Name]" name="Name" dataType="wstr" length="100" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input].ExternalColumns[Article]" name="Article" dataType="wstr" length="25" />
+                  </externalMetadataColumns>
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy the lists\Staging for items.Outputs[OLE DB Destination Error Output]" name="OLE DB Destination Error Output" isErrorOut="true" exclusionGroup="1" synchronousInputId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input]">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Staging for items.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" lineageId="Package\Copy the lists\Staging for items.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy the lists\Staging for items.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" lineageId="Package\Copy the lists\Staging for items.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Shops in the trade system" componentClassID="Microsoft.OLEDBSource" contactInfo="OLE DB Source;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;7" description="OLE DB Source" name="Shops in the trade system" usesDispositions="true" version="7">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset" />
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand">SELECT _IDRRef AS Ref, _Code AS Code, _Description AS Name, CONVERT(bit, _Marked) AS IsDeleted FROM dbo._Reference25</property>
+                <property dataType="System.String" name="SqlCommandVariable" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">2</property>
+                <property dataType="System.String" name="ParameterMapping" />
+              </properties>
+              <connections>
+                <connection refId="Package\Copy the lists\Shops in the trade system.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Replica]" connectionManagerRefId="Package.ConnectionManagers[Replica]" />
+              </connections>
+              <outputs>
+                <output refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output]" name="OLE DB Source Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" name="Ref" externalMetadataColumnId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Ref]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Code]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Code]" name="Code" externalMetadataColumnId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Code]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="wstr" length="11" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Name]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Name]" name="Name" externalMetadataColumnId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Name]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="wstr" length="100" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" name="IsDeleted" externalMetadataColumnId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[IsDeleted]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bool" />
+                  </outputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Code]" name="Code" dataType="wstr" length="11" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Name]" name="Name" dataType="wstr" length="100" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].ExternalColumns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                  </externalMetadataColumns>
+                </output>
+                <output refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output]" isErrorOut="true" name="OLE DB Source Error Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[Ref]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[Code]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[Code]" name="Code" dataType="wstr" length="11" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[Name]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[Name]" name="Name" dataType="wstr" length="100" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[IsDeleted]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Count shops" componentClassID="Microsoft.RowCount" contactInfo="Row Count;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;0" description="Row Count" name="Count shops">
+              <properties>
+                <property dataType="System.String" name="VariableName">User::Shops</property>
+              </properties>
+              <inputs>
+                <input refId="Package\Copy the lists\Count shops.Inputs[Row Count Input 1]" hasSideEffects="true" name="Row Count Input 1">
+                  <externalMetadataColumns />
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy the lists\Count shops.Outputs[Row Count Output 1]" name="Row Count Output 1" synchronousInputId="Package\Copy the lists\Count shops.Inputs[Row Count Input 1]">
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Staging for shops" componentClassID="Microsoft.OLEDBDestination" contactInfo="OLE DB Destination;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;4" description="OLE DB Destination" name="Staging for shops" usesDispositions="true" version="4">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset">[stage].[Shop]</property>
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">3</property>
+                <property dataType="System.Boolean" name="FastLoadKeepIdentity">false</property>
+                <property dataType="System.Boolean" name="FastLoadKeepNulls">true</property>
+                <property dataType="System.String" name="FastLoadOptions">TABLOCK,CHECK_CONSTRAINTS</property>
+                <property dataType="System.Int32" name="FastLoadMaxInsertCommitSize">2147483647</property>
+              </properties>
+              <connections>
+                <connection refId="Package\Copy the lists\Staging for shops.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Warehouse]" connectionManagerRefId="Package.ConnectionManagers[Warehouse]" />
+              </connections>
+              <inputs>
+                <input refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input]" name="OLE DB Destination Input" hasSideEffects="true" errorOrTruncationOperation="Insert" errorRowDisposition="FailComponent">
+                  <inputColumns>
+                    <inputColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].Columns[Ref]" cachedName="Ref" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" externalMetadataColumnId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[Ref]" cachedDataType="bytes" cachedLength="16" />
+                    <inputColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].Columns[Code]" cachedName="Code" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Code]" externalMetadataColumnId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[Code]" cachedDataType="wstr" cachedLength="11" />
+                    <inputColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].Columns[Name]" cachedName="Name" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[Name]" externalMetadataColumnId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[Name]" cachedDataType="wstr" cachedLength="100" />
+                    <inputColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].Columns[IsDeleted]" cachedName="IsDeleted" lineageId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" externalMetadataColumnId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[IsDeleted]" cachedDataType="bool" />
+                  </inputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[Code]" name="Code" dataType="wstr" length="11" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[Name]" name="Name" dataType="wstr" length="100" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input].ExternalColumns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                  </externalMetadataColumns>
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy the lists\Staging for shops.Outputs[OLE DB Destination Error Output]" name="OLE DB Destination Error Output" isErrorOut="true" exclusionGroup="1" synchronousInputId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input]">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Staging for shops.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" lineageId="Package\Copy the lists\Staging for shops.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy the lists\Staging for shops.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" lineageId="Package\Copy the lists\Staging for shops.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Customers in the trade system" componentClassID="Microsoft.OLEDBSource" contactInfo="OLE DB Source;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;7" description="OLE DB Source" name="Customers in the trade system" usesDispositions="true" version="7">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset" />
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand">SELECT _IDRRef AS Ref, _Code AS Code, _Description AS Name, CONVERT(bit, _Marked) AS IsDeleted FROM dbo._Reference20</property>
+                <property dataType="System.String" name="SqlCommandVariable" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">2</property>
+                <property dataType="System.String" name="ParameterMapping" />
+              </properties>
+              <connections>
+                <connection refId="Package\Copy the lists\Customers in the trade system.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Replica]" connectionManagerRefId="Package.ConnectionManagers[Replica]" />
+              </connections>
+              <outputs>
+                <output refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output]" name="OLE DB Source Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" name="Ref" externalMetadataColumnId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Ref]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Code]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Code]" name="Code" externalMetadataColumnId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Code]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="wstr" length="11" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Name]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Name]" name="Name" externalMetadataColumnId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Name]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="wstr" length="100" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" name="IsDeleted" externalMetadataColumnId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[IsDeleted]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bool" />
+                  </outputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Code]" name="Code" dataType="wstr" length="11" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[Name]" name="Name" dataType="wstr" length="100" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].ExternalColumns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                  </externalMetadataColumns>
+                </output>
+                <output refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output]" isErrorOut="true" name="OLE DB Source Error Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[Ref]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[Code]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[Code]" name="Code" dataType="wstr" length="11" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[Name]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[Name]" name="Name" dataType="wstr" length="100" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[IsDeleted]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Count customers" componentClassID="Microsoft.RowCount" contactInfo="Row Count;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;0" description="Row Count" name="Count customers">
+              <properties>
+                <property dataType="System.String" name="VariableName">User::Customers</property>
+              </properties>
+              <inputs>
+                <input refId="Package\Copy the lists\Count customers.Inputs[Row Count Input 1]" hasSideEffects="true" name="Row Count Input 1">
+                  <externalMetadataColumns />
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy the lists\Count customers.Outputs[Row Count Output 1]" name="Row Count Output 1" synchronousInputId="Package\Copy the lists\Count customers.Inputs[Row Count Input 1]">
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy the lists\Staging for customers" componentClassID="Microsoft.OLEDBDestination" contactInfo="OLE DB Destination;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;4" description="OLE DB Destination" name="Staging for customers" usesDispositions="true" version="4">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset">[stage].[Customer]</property>
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">3</property>
+                <property dataType="System.Boolean" name="FastLoadKeepIdentity">false</property>
+                <property dataType="System.Boolean" name="FastLoadKeepNulls">true</property>
+                <property dataType="System.String" name="FastLoadOptions">TABLOCK,CHECK_CONSTRAINTS</property>
+                <property dataType="System.Int32" name="FastLoadMaxInsertCommitSize">2147483647</property>
+              </properties>
+              <connections>
+                <connection refId="Package\Copy the lists\Staging for customers.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Warehouse]" connectionManagerRefId="Package.ConnectionManagers[Warehouse]" />
+              </connections>
+              <inputs>
+                <input refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input]" name="OLE DB Destination Input" hasSideEffects="true" errorOrTruncationOperation="Insert" errorRowDisposition="FailComponent">
+                  <inputColumns>
+                    <inputColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].Columns[Ref]" cachedName="Ref" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Ref]" externalMetadataColumnId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[Ref]" cachedDataType="bytes" cachedLength="16" />
+                    <inputColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].Columns[Code]" cachedName="Code" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Code]" externalMetadataColumnId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[Code]" cachedDataType="wstr" cachedLength="11" />
+                    <inputColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].Columns[Name]" cachedName="Name" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[Name]" externalMetadataColumnId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[Name]" cachedDataType="wstr" cachedLength="100" />
+                    <inputColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].Columns[IsDeleted]" cachedName="IsDeleted" lineageId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output].Columns[IsDeleted]" externalMetadataColumnId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[IsDeleted]" cachedDataType="bool" />
+                  </inputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[Ref]" name="Ref" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[Code]" name="Code" dataType="wstr" length="11" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[Name]" name="Name" dataType="wstr" length="100" />
+                    <externalMetadataColumn refId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input].ExternalColumns[IsDeleted]" name="IsDeleted" dataType="bool" />
+                  </externalMetadataColumns>
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy the lists\Staging for customers.Outputs[OLE DB Destination Error Output]" name="OLE DB Destination Error Output" isErrorOut="true" exclusionGroup="1" synchronousInputId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input]">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy the lists\Staging for customers.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" lineageId="Package\Copy the lists\Staging for customers.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy the lists\Staging for customers.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" lineageId="Package\Copy the lists\Staging for customers.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+          </components>
+          <paths>
+            <path refId="Package\Copy the lists.Paths[1 to Count items]" name="1 to Count items" startId="Package\Copy the lists\Items in the trade system.Outputs[OLE DB Source Output]" endId="Package\Copy the lists\Count items.Inputs[Row Count Input 1]" />
+            <path refId="Package\Copy the lists.Paths[2 to Staging for items]" name="2 to Staging for items" startId="Package\Copy the lists\Count items.Outputs[Row Count Output 1]" endId="Package\Copy the lists\Staging for items.Inputs[OLE DB Destination Input]" />
+            <path refId="Package\Copy the lists.Paths[3 to Count shops]" name="3 to Count shops" startId="Package\Copy the lists\Shops in the trade system.Outputs[OLE DB Source Output]" endId="Package\Copy the lists\Count shops.Inputs[Row Count Input 1]" />
+            <path refId="Package\Copy the lists.Paths[4 to Staging for shops]" name="4 to Staging for shops" startId="Package\Copy the lists\Count shops.Outputs[Row Count Output 1]" endId="Package\Copy the lists\Staging for shops.Inputs[OLE DB Destination Input]" />
+            <path refId="Package\Copy the lists.Paths[5 to Count customers]" name="5 to Count customers" startId="Package\Copy the lists\Customers in the trade system.Outputs[OLE DB Source Output]" endId="Package\Copy the lists\Count customers.Inputs[Row Count Input 1]" />
+            <path refId="Package\Copy the lists.Paths[6 to Staging for customers]" name="6 to Staging for customers" startId="Package\Copy the lists\Count customers.Outputs[Row Count Output 1]" endId="Package\Copy the lists\Staging for customers.Inputs[OLE DB Destination Input]" />
+          </paths>
+        </pipeline>
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:refId="Package\Put them in place" DTS:CreationName="Microsoft.ExecuteSQLTask" DTS:ExecutableType="Microsoft.ExecuteSQLTask" DTS:ObjectName="Put them in place" DTS:Description="Put them in place" DTS:DTSID="{94AF1935-55A2-591D-8343-87AE4FA46373}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData SQLTask:Connection="{E0C570D7-74AC-5142-9396-0834EC93A102}" SQLTask:SqlStatementSource="DECLARE @Rows bigint = ? + ? + ?; EXEC etl.PutDimensions @RunId = ?, @RowsRead = @Rows">
+          <SQLTask:ParameterBinding SQLTask:ParameterName="0" SQLTask:DtsVariableName="User::Items" SQLTask:ParameterDirection="Input" SQLTask:DataType="3" SQLTask:ParameterSize="-1" />
+          <SQLTask:ParameterBinding SQLTask:ParameterName="1" SQLTask:DtsVariableName="User::Shops" SQLTask:ParameterDirection="Input" SQLTask:DataType="3" SQLTask:ParameterSize="-1" />
+          <SQLTask:ParameterBinding SQLTask:ParameterName="2" SQLTask:DtsVariableName="User::Customers" SQLTask:ParameterDirection="Input" SQLTask:DataType="3" SQLTask:ParameterSize="-1" />
+          <SQLTask:ParameterBinding SQLTask:ParameterName="3" SQLTask:DtsVariableName="User::RunId" SQLTask:ParameterDirection="Input" SQLTask:DataType="3" SQLTask:ParameterSize="-1" />
+        </SQLTask:SqlTaskData>
+      </DTS:ObjectData>
+    </DTS:Executable>
+  </DTS:Executables>
+  <DTS:PrecedenceConstraints>
+    <DTS:PrecedenceConstraint DTS:refId="Package.PrecedenceConstraints[Constraint 1]" DTS:CreationName="" DTS:DTSID="{2C0A1AB9-F0F4-53FF-B6D8-A22B49BAA871}" DTS:From="Package\Begin" DTS:To="Package\Copy the lists" DTS:LogicalAnd="True" DTS:ObjectName="Constraint 1" />
+    <DTS:PrecedenceConstraint DTS:refId="Package.PrecedenceConstraints[Constraint 2]" DTS:CreationName="" DTS:DTSID="{692638E7-3735-5817-9C9E-3C6FFC15F648}" DTS:From="Package\Copy the lists" DTS:To="Package\Put them in place" DTS:LogicalAnd="True" DTS:ObjectName="Constraint 2" />
+  </DTS:PrecedenceConstraints>
+</DTS:Executable>

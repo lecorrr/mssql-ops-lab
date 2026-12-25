@@ -1,0 +1,260 @@
+<?xml version="1.0"?>
+<DTS:Executable xmlns:DTS="www.microsoft.com/SqlServer/Dts" xmlns:SQLTask="www.microsoft.com/sqlserver/dts/tasks/sqltask" DTS:refId="Package" DTS:CreationName="Microsoft.Package" DTS:ExecutableType="Microsoft.Package" DTS:ObjectName="Sales" DTS:Description="Copies the sales that are new or were changed since the last run" DTS:DTSID="{30EED031-854D-51BE-A68A-F00714BECA5F}" DTS:VersionGUID="{13CC31C0-DD07-5704-99D5-0F2AFD095F4F}" DTS:VersionBuild="1" DTS:LocaleID="1033" DTS:PackageType="5" DTS:ProtectionLevel="0" DTS:LastModifiedProductVersion="16.0.4215.2">
+  <DTS:Property DTS:Name="PackageFormatVersion">8</DTS:Property>
+  <DTS:ConnectionManagers>
+    <DTS:ConnectionManager DTS:refId="Package.ConnectionManagers[Primary]" DTS:CreationName="OLEDB" DTS:DTSID="{DF4434AD-B2C1-5BF6-B55C-ECC4182F6345}" DTS:ObjectName="Primary">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager DTS:ConnectionString="Data Source=trade-ag;Initial Catalog=trade;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+    <DTS:ConnectionManager DTS:refId="Package.ConnectionManagers[Replica]" DTS:CreationName="OLEDB" DTS:DTSID="{1828976D-BE38-5AD4-9575-686058BB22F1}" DTS:ObjectName="Replica">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager DTS:ConnectionString="Data Source=trade-ag;Initial Catalog=trade;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;Application Intent=ReadOnly;" DTS:Retain="True" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+    <DTS:ConnectionManager DTS:refId="Package.ConnectionManagers[Warehouse]" DTS:CreationName="OLEDB" DTS:DTSID="{E638E446-13CD-595F-939B-2E1D74A91BE5}" DTS:ObjectName="Warehouse">
+      <DTS:ObjectData>
+        <DTS:ConnectionManager DTS:ConnectionString="Data Source=sql4;Initial Catalog=dwh;Provider=SQLNCLI11.1;Auto Translate=False;Use Encryption for Data=True;Trust Server Certificate=True;Application Name=warehouse load;" />
+      </DTS:ObjectData>
+    </DTS:ConnectionManager>
+  </DTS:ConnectionManagers>
+  <DTS:Variables>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{7027C150-35BF-5CB3-A775-5097EB316A03}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="RunId">
+      <DTS:VariableValue DTS:DataType="3">0</DTS:VariableValue>
+    </DTS:Variable>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{33D02D17-3E98-5F1B-9209-0D535C1509B8}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="RowsRead">
+      <DTS:VariableValue DTS:DataType="3">0</DTS:VariableValue>
+    </DTS:Variable>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{7CFC5E1F-B23B-5AC5-BA3C-7C3CB8F6E165}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="FromVersion">
+      <DTS:VariableValue DTS:DataType="20">0</DTS:VariableValue>
+    </DTS:Variable>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{8C5C36D0-83DD-54E0-8379-B1CA76868EEC}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="UpToVersion">
+      <DTS:VariableValue DTS:DataType="20">0</DTS:VariableValue>
+    </DTS:Variable>
+    <DTS:Variable DTS:CreationName="" DTS:DTSID="{2D8A3256-42D0-5680-B51B-CF50C5BCE5E6}" DTS:IncludeInDebugDump="2345" DTS:Namespace="User" DTS:ObjectName="SourceFork">
+      <DTS:VariableValue DTS:DataType="8" />
+    </DTS:Variable>
+  </DTS:Variables>
+  <DTS:Executables>
+    <DTS:Executable DTS:refId="Package\Begin" DTS:CreationName="Microsoft.ExecuteSQLTask" DTS:ExecutableType="Microsoft.ExecuteSQLTask" DTS:ObjectName="Begin" DTS:Description="Begin" DTS:DTSID="{5F31E5BF-EE8C-59D3-99DC-C2A5DCDC3D60}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData SQLTask:Connection="{E638E446-13CD-595F-939B-2E1D74A91BE5}" SQLTask:SqlStatementSource="EXEC etl.StartRun @Package = 'Sales'" SQLTask:ResultType="ResultSetType_SingleRow">
+          <SQLTask:ResultBinding SQLTask:ResultName="0" SQLTask:DtsVariableName="User::RunId" />
+        </SQLTask:SqlTaskData>
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:refId="Package\Ask how far it is safe to read" DTS:CreationName="Microsoft.ExecuteSQLTask" DTS:ExecutableType="Microsoft.ExecuteSQLTask" DTS:ObjectName="Ask how far it is safe to read" DTS:Description="Ask how far it is safe to read" DTS:DTSID="{345DF442-1A39-5C6E-B900-199DB862AFF8}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData SQLTask:Connection="{DF4434AD-B2C1-5BF6-B55C-ECC4182F6345}" SQLTask:SqlStatementSource="SELECT CONVERT(bigint, MIN_ACTIVE_ROWVERSION()) AS UpToVersion, CONVERT(nvarchar(36), recovery_fork_guid) AS SourceFork FROM sys.database_recovery_status WHERE database_id = DB_ID()" SQLTask:ResultType="ResultSetType_SingleRow">
+          <SQLTask:ResultBinding SQLTask:ResultName="0" SQLTask:DtsVariableName="User::UpToVersion" />
+          <SQLTask:ResultBinding SQLTask:ResultName="1" SQLTask:DtsVariableName="User::SourceFork" />
+        </SQLTask:SqlTaskData>
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:refId="Package\Find where to go on" DTS:CreationName="Microsoft.ExecuteSQLTask" DTS:ExecutableType="Microsoft.ExecuteSQLTask" DTS:ObjectName="Find where to go on" DTS:Description="Find where to go on" DTS:DTSID="{5AE186F6-F1FD-5935-A78F-4190215D7682}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData SQLTask:Connection="{E638E446-13CD-595F-939B-2E1D74A91BE5}" SQLTask:SqlStatementSource="EXEC etl.FindStart @RunId = ?, @SourceFork = ?" SQLTask:ResultType="ResultSetType_SingleRow">
+          <SQLTask:ResultBinding SQLTask:ResultName="0" SQLTask:DtsVariableName="User::FromVersion" />
+          <SQLTask:ParameterBinding SQLTask:ParameterName="0" SQLTask:DtsVariableName="User::RunId" SQLTask:ParameterDirection="Input" SQLTask:DataType="3" SQLTask:ParameterSize="-1" />
+          <SQLTask:ParameterBinding SQLTask:ParameterName="1" SQLTask:DtsVariableName="User::SourceFork" SQLTask:ParameterDirection="Input" SQLTask:DataType="130" SQLTask:ParameterSize="-1" />
+        </SQLTask:SqlTaskData>
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:refId="Package\Wait until the replica has all of that" DTS:CreationName="Microsoft.ExecuteSQLTask" DTS:ExecutableType="Microsoft.ExecuteSQLTask" DTS:ObjectName="Wait until the replica has all of that" DTS:Description="Wait until the replica has all of that" DTS:DTSID="{674EF5E0-2ACA-5AF4-A303-9EA92D44C935}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData SQLTask:Connection="{1828976D-BE38-5AD4-9575-686058BB22F1}" SQLTask:SqlStatementSource="EXEC dba.ops.WaitForReplica @DatabaseName = N'trade'" />
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:refId="Package\Copy sales" DTS:CreationName="Microsoft.Pipeline" DTS:ExecutableType="Microsoft.Pipeline" DTS:ObjectName="Copy sales" DTS:Description="Copy sales" DTS:DTSID="{5E539F85-3822-59B1-B9B8-676F93E6FCA5}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <pipeline version="1">
+          <components>
+            <component refId="Package\Copy sales\Changed sales" componentClassID="Microsoft.OLEDBSource" contactInfo="OLE DB Source;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;7" description="OLE DB Source" name="Changed sales" usesDispositions="true" version="7">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset" />
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand">SELECT D._IDRRef AS DocumentRef, CONVERT(bit, IIF(D._Posted = 0x01 AND D._Marked = 0x00, 1, 0)) AS IsPosted, D._Date_Time AS Period, D._Fld41RRef AS ShopRef, D._Fld42RRef AS CustomerRef, CONVERT(int, L._LineNo45) AS LineNumber, L._Fld46RRef AS ItemRef, L._Fld47 AS Quantity, L._Fld49 AS Amount FROM dbo._Document40 AS D LEFT JOIN dbo._Document40_VT44 AS L ON L._Document40_IDRRef = D._IDRRef WHERE D._Version &gt;= CONVERT(binary(8), CONVERT(bigint, ?)) AND D._Version &lt; CONVERT(binary(8), CONVERT(bigint, ?))</property>
+                <property dataType="System.String" name="SqlCommandVariable" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">2</property>
+                <property dataType="System.String" name="ParameterMapping">"0:Input",{7CFC5E1F-B23B-5AC5-BA3C-7C3CB8F6E165};"1:Input",{8C5C36D0-83DD-54E0-8379-B1CA76868EEC};</property>
+              </properties>
+              <connections>
+                <connection refId="Package\Copy sales\Changed sales.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Replica]" connectionManagerRefId="Package.ConnectionManagers[Replica]" />
+              </connections>
+              <outputs>
+                <output refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output]" name="OLE DB Source Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[DocumentRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[DocumentRef]" name="DocumentRef" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[DocumentRef]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[IsPosted]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[IsPosted]" name="IsPosted" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[IsPosted]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bool" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Period]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Period]" name="Period" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[Period]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="dbTimeStamp2" scale="0" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[ShopRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[ShopRef]" name="ShopRef" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[ShopRef]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[CustomerRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[CustomerRef]" name="CustomerRef" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[CustomerRef]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[LineNumber]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[LineNumber]" name="LineNumber" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[LineNumber]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="i4" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[ItemRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[ItemRef]" name="ItemRef" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[ItemRef]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Quantity]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Quantity]" name="Quantity" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[Quantity]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="numeric" precision="15" scale="3" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Amount]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Amount]" name="Amount" externalMetadataColumnId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[Amount]" errorOrTruncationOperation="Conversion" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="numeric" precision="15" scale="2" />
+                  </outputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[DocumentRef]" name="DocumentRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[IsPosted]" name="IsPosted" dataType="bool" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[Period]" name="Period" dataType="dbTimeStamp2" scale="0" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[ShopRef]" name="ShopRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[CustomerRef]" name="CustomerRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[LineNumber]" name="LineNumber" dataType="i4" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[ItemRef]" name="ItemRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[Quantity]" name="Quantity" dataType="numeric" precision="15" scale="3" />
+                    <externalMetadataColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].ExternalColumns[Amount]" name="Amount" dataType="numeric" precision="15" scale="2" />
+                  </externalMetadataColumns>
+                </output>
+                <output refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output]" isErrorOut="true" name="OLE DB Source Error Output">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[DocumentRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[DocumentRef]" name="DocumentRef" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[IsPosted]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[IsPosted]" name="IsPosted" dataType="bool" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[Period]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[Period]" name="Period" dataType="dbTimeStamp2" scale="0" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ShopRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ShopRef]" name="ShopRef" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[CustomerRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[CustomerRef]" name="CustomerRef" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[LineNumber]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[LineNumber]" name="LineNumber" dataType="i4" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ItemRef]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ItemRef]" name="ItemRef" dataType="bytes" length="16" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[Quantity]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[Quantity]" name="Quantity" dataType="numeric" precision="15" scale="3" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[Amount]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[Amount]" name="Amount" dataType="numeric" precision="15" scale="2" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy sales\The real date" componentClassID="Microsoft.DerivedColumn" contactInfo="Derived Column;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;0" description="Derived Column" name="The real date" usesDispositions="true">
+              <inputs>
+                <input refId="Package\Copy sales\The real date.Inputs[Derived Column Input]" name="Derived Column Input">
+                  <inputColumns>
+                    <inputColumn refId="Package\Copy sales\The real date.Inputs[Derived Column Input].Columns[Period]" cachedName="Period" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Period]" cachedDataType="dbTimeStamp2" cachedScale="0" />
+                  </inputColumns>
+                  <externalMetadataColumns />
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy sales\The real date.Outputs[Derived Column Output]" name="Derived Column Output" exclusionGroup="1" synchronousInputId="Package\Copy sales\The real date.Inputs[Derived Column Input]">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy sales\The real date.Outputs[Derived Column Output].Columns[SoldAt]" lineageId="Package\Copy sales\The real date.Outputs[Derived Column Output].Columns[SoldAt]" name="SoldAt" errorOrTruncationOperation="Computation" errorRowDisposition="FailComponent" truncationRowDisposition="FailComponent" dataType="dbTimeStamp2" scale="0">
+                      <properties>
+                        <property dataType="System.String" name="Expression" containsID="true">(DT_DBTIMESTAMP2,0)DATEADD("yyyy",-2000,#{Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Period]})</property>
+                        <property dataType="System.String" name="FriendlyExpression" containsID="true">(DT_DBTIMESTAMP2,0)DATEADD("yyyy",-2000,[Period])</property>
+                      </properties>
+                    </outputColumn>
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+                <output refId="Package\Copy sales\The real date.Outputs[Derived Column Error Output]" name="Derived Column Error Output" isErrorOut="true" exclusionGroup="1" synchronousInputId="Package\Copy sales\The real date.Inputs[Derived Column Input]">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy sales\The real date.Outputs[Derived Column Error Output].Columns[ErrorCode]" lineageId="Package\Copy sales\The real date.Outputs[Derived Column Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy sales\The real date.Outputs[Derived Column Error Output].Columns[ErrorColumn]" lineageId="Package\Copy sales\The real date.Outputs[Derived Column Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy sales\Count rows" componentClassID="Microsoft.RowCount" contactInfo="Row Count;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;0" description="Row Count" name="Count rows">
+              <properties>
+                <property dataType="System.String" name="VariableName">User::RowsRead</property>
+              </properties>
+              <inputs>
+                <input refId="Package\Copy sales\Count rows.Inputs[Row Count Input 1]" hasSideEffects="true" name="Row Count Input 1">
+                  <externalMetadataColumns />
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy sales\Count rows.Outputs[Row Count Output 1]" name="Row Count Output 1" synchronousInputId="Package\Copy sales\Count rows.Inputs[Row Count Input 1]">
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+            <component refId="Package\Copy sales\Staging for sales" componentClassID="Microsoft.OLEDBDestination" contactInfo="OLE DB Destination;Microsoft Corporation; Microsoft SQL Server; (C) Microsoft Corporation; All Rights Reserved; http://www.microsoft.com/sql/support;4" description="OLE DB Destination" name="Staging for sales" usesDispositions="true" version="4">
+              <properties>
+                <property dataType="System.Int32" name="CommandTimeout">0</property>
+                <property dataType="System.String" name="OpenRowset">[stage].[Sale]</property>
+                <property dataType="System.String" name="OpenRowsetVariable" />
+                <property dataType="System.String" name="SqlCommand" />
+                <property dataType="System.Int32" name="DefaultCodePage">1251</property>
+                <property dataType="System.Boolean" name="AlwaysUseDefaultCodePage">false</property>
+                <property dataType="System.Int32" name="AccessMode">3</property>
+                <property dataType="System.Boolean" name="FastLoadKeepIdentity">false</property>
+                <property dataType="System.Boolean" name="FastLoadKeepNulls">true</property>
+                <property dataType="System.String" name="FastLoadOptions">TABLOCK,CHECK_CONSTRAINTS</property>
+                <property dataType="System.Int32" name="FastLoadMaxInsertCommitSize">2147483647</property>
+              </properties>
+              <connections>
+                <connection refId="Package\Copy sales\Staging for sales.Connections[OleDbConnection]" name="OleDbConnection" connectionManagerID="Package.ConnectionManagers[Warehouse]" connectionManagerRefId="Package.ConnectionManagers[Warehouse]" />
+              </connections>
+              <inputs>
+                <input refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input]" name="OLE DB Destination Input" hasSideEffects="true" errorOrTruncationOperation="Insert" errorRowDisposition="FailComponent">
+                  <inputColumns>
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[DocumentRef]" cachedName="DocumentRef" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[DocumentRef]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[DocumentRef]" cachedDataType="bytes" cachedLength="16" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[IsPosted]" cachedName="IsPosted" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[IsPosted]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[IsPosted]" cachedDataType="bool" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[ShopRef]" cachedName="ShopRef" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[ShopRef]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[ShopRef]" cachedDataType="bytes" cachedLength="16" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[CustomerRef]" cachedName="CustomerRef" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[CustomerRef]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[CustomerRef]" cachedDataType="bytes" cachedLength="16" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[LineNumber]" cachedName="LineNumber" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[LineNumber]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[LineNumber]" cachedDataType="i4" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[ItemRef]" cachedName="ItemRef" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[ItemRef]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[ItemRef]" cachedDataType="bytes" cachedLength="16" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[Quantity]" cachedName="Quantity" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Quantity]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[Quantity]" cachedDataType="numeric" cachedPrecision="15" cachedScale="3" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[Amount]" cachedName="Amount" lineageId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output].Columns[Amount]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[Amount]" cachedDataType="numeric" cachedPrecision="15" cachedScale="2" />
+                    <inputColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].Columns[SoldAt]" cachedName="SoldAt" lineageId="Package\Copy sales\The real date.Outputs[Derived Column Output].Columns[SoldAt]" externalMetadataColumnId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[SoldAt]" cachedDataType="dbTimeStamp2" cachedScale="0" />
+                  </inputColumns>
+                  <externalMetadataColumns isUsed="True">
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[DocumentRef]" name="DocumentRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[IsPosted]" name="IsPosted" dataType="bool" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[ShopRef]" name="ShopRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[CustomerRef]" name="CustomerRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[LineNumber]" name="LineNumber" dataType="i4" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[ItemRef]" name="ItemRef" dataType="bytes" length="16" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[Quantity]" name="Quantity" dataType="numeric" precision="15" scale="3" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[Amount]" name="Amount" dataType="numeric" precision="15" scale="2" />
+                    <externalMetadataColumn refId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input].ExternalColumns[SoldAt]" name="SoldAt" dataType="dbTimeStamp2" scale="0" />
+                  </externalMetadataColumns>
+                </input>
+              </inputs>
+              <outputs>
+                <output refId="Package\Copy sales\Staging for sales.Outputs[OLE DB Destination Error Output]" name="OLE DB Destination Error Output" isErrorOut="true" exclusionGroup="1" synchronousInputId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input]">
+                  <outputColumns>
+                    <outputColumn refId="Package\Copy sales\Staging for sales.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" lineageId="Package\Copy sales\Staging for sales.Outputs[OLE DB Destination Error Output].Columns[ErrorCode]" name="ErrorCode" dataType="i4" specialFlags="1" />
+                    <outputColumn refId="Package\Copy sales\Staging for sales.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" lineageId="Package\Copy sales\Staging for sales.Outputs[OLE DB Destination Error Output].Columns[ErrorColumn]" name="ErrorColumn" dataType="i4" specialFlags="2" />
+                  </outputColumns>
+                  <externalMetadataColumns />
+                </output>
+              </outputs>
+            </component>
+          </components>
+          <paths>
+            <path refId="Package\Copy sales.Paths[1 to Derived Column Input]" name="1 to Derived Column Input" startId="Package\Copy sales\Changed sales.Outputs[OLE DB Source Output]" endId="Package\Copy sales\The real date.Inputs[Derived Column Input]" />
+            <path refId="Package\Copy sales.Paths[2 to Count rows]" name="2 to Count rows" startId="Package\Copy sales\The real date.Outputs[Derived Column Output]" endId="Package\Copy sales\Count rows.Inputs[Row Count Input 1]" />
+            <path refId="Package\Copy sales.Paths[3 to Staging for sales]" name="3 to Staging for sales" startId="Package\Copy sales\Count rows.Outputs[Row Count Output 1]" endId="Package\Copy sales\Staging for sales.Inputs[OLE DB Destination Input]" />
+          </paths>
+        </pipeline>
+      </DTS:ObjectData>
+    </DTS:Executable>
+    <DTS:Executable DTS:refId="Package\Put them in place" DTS:CreationName="Microsoft.ExecuteSQLTask" DTS:ExecutableType="Microsoft.ExecuteSQLTask" DTS:ObjectName="Put them in place" DTS:Description="Put them in place" DTS:DTSID="{3BEA4106-AA87-561C-B1B4-5BA58A3CBF8F}" DTS:LocaleID="-1">
+      <DTS:Variables />
+      <DTS:ObjectData>
+        <SQLTask:SqlTaskData SQLTask:Connection="{E638E446-13CD-595F-939B-2E1D74A91BE5}" SQLTask:SqlStatementSource="EXEC etl.PutSales @RunId = ?, @UpToVersion = ?, @RowsRead = ?">
+          <SQLTask:ParameterBinding SQLTask:ParameterName="0" SQLTask:DtsVariableName="User::RunId" SQLTask:ParameterDirection="Input" SQLTask:DataType="3" SQLTask:ParameterSize="-1" />
+          <SQLTask:ParameterBinding SQLTask:ParameterName="1" SQLTask:DtsVariableName="User::UpToVersion" SQLTask:ParameterDirection="Input" SQLTask:DataType="20" SQLTask:ParameterSize="-1" />
+          <SQLTask:ParameterBinding SQLTask:ParameterName="2" SQLTask:DtsVariableName="User::RowsRead" SQLTask:ParameterDirection="Input" SQLTask:DataType="3" SQLTask:ParameterSize="-1" />
+        </SQLTask:SqlTaskData>
+      </DTS:ObjectData>
+    </DTS:Executable>
+  </DTS:Executables>
+  <DTS:PrecedenceConstraints>
+    <DTS:PrecedenceConstraint DTS:refId="Package.PrecedenceConstraints[Constraint 1]" DTS:CreationName="" DTS:DTSID="{DDBCF30D-B688-5C91-9146-7C6DA7D837C0}" DTS:From="Package\Begin" DTS:To="Package\Ask how far it is safe to read" DTS:LogicalAnd="True" DTS:ObjectName="Constraint 1" />
+    <DTS:PrecedenceConstraint DTS:refId="Package.PrecedenceConstraints[Constraint 2]" DTS:CreationName="" DTS:DTSID="{AC95DC86-2772-5187-AC6B-D93D040201E6}" DTS:From="Package\Ask how far it is safe to read" DTS:To="Package\Find where to go on" DTS:LogicalAnd="True" DTS:ObjectName="Constraint 2" />
+    <DTS:PrecedenceConstraint DTS:refId="Package.PrecedenceConstraints[Constraint 3]" DTS:CreationName="" DTS:DTSID="{7A7CA7EE-6C1A-59DD-901D-1F4921ADA6E8}" DTS:From="Package\Find where to go on" DTS:To="Package\Wait until the replica has all of that" DTS:LogicalAnd="True" DTS:ObjectName="Constraint 3" />
+    <DTS:PrecedenceConstraint DTS:refId="Package.PrecedenceConstraints[Constraint 4]" DTS:CreationName="" DTS:DTSID="{F8F2C818-149E-5614-BE84-2053B58789A3}" DTS:From="Package\Wait until the replica has all of that" DTS:To="Package\Copy sales" DTS:LogicalAnd="True" DTS:ObjectName="Constraint 4" />
+    <DTS:PrecedenceConstraint DTS:refId="Package.PrecedenceConstraints[Constraint 5]" DTS:CreationName="" DTS:DTSID="{8468BA11-89B2-5BCA-B1B3-757981AB827A}" DTS:From="Package\Copy sales" DTS:To="Package\Put them in place" DTS:LogicalAnd="True" DTS:ObjectName="Constraint 5" />
+  </DTS:PrecedenceConstraints>
+</DTS:Executable>
