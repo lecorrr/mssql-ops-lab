@@ -13,7 +13,13 @@ RUNBOOK = "docs/runbooks/replication-behind.md"
 
 
 def deploy() -> None:
-    """Every step looks first whether it was done already."""
+    """Every step looks first whether it was done already.
+
+    Half of a publication cannot be completed. SQL Server says that its agent exists already, and an agent that started
+    before the publication was there reads nothing. So what has not come to its end is made anew.
+    """
+    if not _is_complete():
+        _forget()
     distributor = lab.RECOVERY.name
     values = {
         "DISTRIBUTOR": distributor,
@@ -34,7 +40,7 @@ def deploy() -> None:
             session.script(SCRIPTS / "publisher.sql", values)
 
     databases.everywhere(introduce, lab.REPLICAS)
-    if _is_published() and not _distributor_knows():
+    if _is_published() and not _is_complete():
         # A server that introduces itself for the first time makes the distributor delete everything it has under that
         # name. If the publication was once made on a server of this name, it is gone there, without an error.
         _forget_at_the_publisher()
@@ -49,11 +55,18 @@ def _is_published() -> bool:
         return bool(session.value("SELECT is_published FROM sys.databases WHERE name = N'service'"))
 
 
-def _distributor_knows() -> bool:
+def _is_complete() -> bool:
+    """A subscription becomes active when its first snapshot has been made, and that is the last of all steps."""
+    active = "SELECT COUNT(*) FROM distribution.dbo.MSsubscriptions WHERE publisher_db = N'service' AND status = 2"
     with sql.connect(lab.RECOVERY.name) as session:
-        return bool(
-            session.value("SELECT COUNT(*) FROM distribution.dbo.MSpublications WHERE publisher_db = N'service'")
-        )
+        is_distributor = session.value("SELECT OBJECT_ID(N'distribution.dbo.MSsubscriptions') AS id") is not None
+        return is_distributor and bool(session.value(active))
+
+
+def _forget() -> None:
+    with sql.connect(lab.RECOVERY.name, timeout_s=300) as session:
+        session.script(SCRIPTS / "forget.sql")
+    _forget_at_the_publisher()
 
 
 def _forget_at_the_publisher(timeout_s: float = 90) -> None:
@@ -72,9 +85,7 @@ def _forget_at_the_publisher(timeout_s: float = 90) -> None:
 
 def start_over() -> None:
     """For databases that came out of a backup. The distributor remembers a log that is gone, and nothing fits."""
-    with sql.connect(lab.RECOVERY.name, timeout_s=300) as session:
-        session.script(SCRIPTS / "forget.sql")
-    _forget_at_the_publisher()
+    _forget()
     deploy()
 
 

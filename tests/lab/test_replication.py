@@ -1,11 +1,15 @@
 """What the website shows is what the service centre has, and nothing more than that."""
 
+import re
+import shutil
 import time
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
-from opslab import lab, replication, sql
+from opslab import lab, monitoring, replication, sql
 
 
 def test_a_new_order_shows_on_the_website(service: sql.Session) -> None:
@@ -77,4 +81,47 @@ def test_a_publication_that_the_distributor_has_forgotten_is_made_again() -> Non
     replication.deploy()
     with sql.connect(lab.RECOVERY.name) as session:
         assert session.value(known) == 1
+    replication.wait_until_equal()
+
+
+HALF_MADE = """
+SELECT COUNT(*) AS n
+FROM sys.databases
+WHERE name = N'distribution' AND is_distributor = 1
+    AND NOT EXISTS (SELECT 1 FROM msdb.dbo.MSdistributiondbs WHERE name = N'distribution')
+"""
+
+
+def _cut_off_the_distributor() -> None:
+    """SQL Server has marked the database already, and does not know it yet. It neither completes nor drops that."""
+    number: Future[int] = Future()
+
+    def make() -> None:
+        with sql.connect(lab.RECOVERY.name) as session:
+            number.set_result(session.value("SELECT @@SPID"))
+            session.run(
+                "EXEC sys.sp_adddistributiondb @database = N'distribution', @data_folder = N'/sql/data',"
+                " @log_folder = N'/sql/log', @security_mode = 1"
+            )
+
+    with ThreadPoolExecutor(max_workers=1) as pool, sql.connect(lab.RECOVERY.name) as session:
+        making = pool.submit(make)
+        monitoring.wait_for("the mark", lambda: session.value(HALF_MADE) == 1, timeout_s=30, every_s=0.01)
+        session.run(f"KILL {number.result()}")
+        with pytest.raises(sql.SqlError):
+            making.result()
+        assert session.value(HALF_MADE) == 1
+
+
+def test_what_was_cut_off_is_made_anew(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Once in the distributor, and once after five of the eight steps of the publication, where it looks complete."""
+    replication._forget()
+    _cut_off_the_distributor()
+    shutil.copytree(replication.SCRIPTS, tmp_path, dirs_exist_ok=True)
+    publication = tmp_path / "publication.sql"
+    publication.write_text("".join(re.split(r"(?m)^(?=EXEC )", publication.read_text("utf-8"))[: 5 + 1]), "utf-8")
+    with monkeypatch.context() as cut_off:
+        cut_off.setattr(replication, "SCRIPTS", tmp_path)
+        replication.deploy()
+    replication.deploy()
     replication.wait_until_equal()

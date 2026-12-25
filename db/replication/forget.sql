@@ -43,4 +43,13 @@ BEGIN
     SET @Tries += 1;
 END;
 IF DB_ID(N'distribution') IS NOT NULL
-    EXEC sys.sp_dropdistributiondb @database = N'distribution';
+    IF EXISTS (SELECT 1 FROM msdb.dbo.MSdistributiondbs WHERE name = N'distribution')
+        EXEC sys.sp_dropdistributiondb @database = N'distribution';
+    ELSE
+    BEGIN
+        -- It was cut off while it was being made. SQL Server has marked it already, but does not know it yet. A database
+        -- with that mark can only be dropped when it is offline, and then its files stay.
+        ALTER DATABASE distribution SET OFFLINE WITH ROLLBACK IMMEDIATE;
+        DROP DATABASE distribution;
+        EXEC sys.xp_delete_files N'/sql/data/distribution.MDF', N'/sql/log/distribution.LDF';
+    END;
