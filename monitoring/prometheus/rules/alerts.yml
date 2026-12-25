@@ -1,0 +1,113 @@
+# Every alert means that a person has to do something, and its runbook says what comes first. How long something may
+# take is not written here if a table of the dba database knows it: then the exporter sends the limit too.
+#
+# critical: now, also at night. warning: during the next working day.
+groups:
+  - name: availability
+    rules:
+      - alert: ServerDown
+        expr: up{job="sqlserver"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.server }} does not answer"
+          runbook: server-down
+
+      # 1 while nobody could confirm a sale: there is no primary, or there are two because the old one has not heard yet that
+      # it lost its place, or it waits for a second server and none has everything. The primary counts itself among those.
+      - record: database:nobody_can_commit
+        expr: >-
+          1 - (
+            (count by (database) (mssql_replica_is_primary == 1) == bool 1)
+            * (sum by (database) (mssql_replica_is_synchronized) > bool scalar(max(mssql_group_secondaries_needed)))
+            or 0 * count by (database) (mssql_replica_is_primary)
+          )
+
+      # Not 90 seconds in a row. A primary that comes back for a moment would start that clock again each time. One sample
+      # stands for 15 seconds, and a failover for four or five of them.
+      - alert: NoPrimary
+        expr: sum_over_time(database:nobody_can_commit[5m]) * 15 > 90
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.database }}: for {{ $value | humanizeDuration }} of the last five minutes nobody could confirm a sale"
+          runbook: no-primary
+
+      # The whole group is silent, so there is nothing left to count.
+      - alert: GroupSilent
+        expr: absent(mssql_replica_is_primary)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: No replica of the group answers
+          runbook: no-primary
+
+      - alert: ReplicaNotSynchronized
+        # The label `server` is the replica that it is about, and not the primary that said it. During a failover two may say it.
+        expr: >-
+          min by (database, server) (label_replace(
+            min by (database, replica) (mssql_replica_is_synchronized), "server", "$1", "replica", "(.*)"
+          )) == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.database }} on {{ $labels.server }} does not have everything that was confirmed"
+          runbook: replica-not-synchronized
+
+      # Whoever rebuilds the group sets this to 0 for a while. Left behind, it is an outage with loss that waits for its day.
+      - alert: CommitsAlone
+        expr: min(mssql_group_secondaries_needed) == 0
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: The primary confirms work that no other server has. If it burns down, that work is gone
+          runbook: commits-alone
+
+      - alert: ClusterMemberMissing
+        expr: min by (node) (ha_cluster_pacemaker_nodes{status="online"}) == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "The cluster does without {{ $labels.node }}. One more, and there is no majority"
+          runbook: server-down
+
+      - alert: ClusterWithoutMajority
+        expr: ha_cluster_corosync_quorate == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.server }} is cut off from the majority of the cluster"
+          runbook: no-primary
+
+      # Moving the primary by hand leaves a rule behind that pins it there. With it there is no automatic failover back.
+      - alert: PrimaryPinned
+        expr: max by (constraint) (ha_cluster_pacemaker_location_constraints{constraint=~"cli-.*"}) != 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.constraint }} was left behind after somebody moved the primary"
+          runbook: primary-pinned
+
+      - alert: MaintenanceModeLeftOn
+        expr: max(ha_cluster_pacemaker_maintenance_mode_enabled) == 1
+        for: 30m
+        labels: { severity: critical }
+        annotations:
+          summary: The cluster watches but does nothing. There would be no failover
+          runbook: primary-pinned
+
+      # Pacemaker tried to start, promote or check SQL Server and could not. It may have found a way around that.
+      - alert: ClusterActionFailed
+        expr: max by (node, resource) (ha_cluster_pacemaker_fail_count) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "The cluster had {{ $value }} failures with {{ $labels.resource }} on {{ $labels.node }}"
+          runbook: replica-not-synchronized
+
+      - alert: LoginsDiffer
+        expr: max(mssql_login_checksum{server=~"sql[123]"}) != min(mssql_login_checksum{server=~"sql[123]"})
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: The replicas do not have the same logins. After a failover somebody could not get in
+          runbook: logins-differ

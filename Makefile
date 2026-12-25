@@ -65,8 +65,9 @@ lint:
 	uv run --locked sqlfluff lint db
 	cd infra/ansible && uv run --locked ansible-lint --offline
 
+# The alert rules are tested with Prometheus' own tool, in its image. That needs Docker, but not the lab.
 test:
-	uv run --locked pytest -n auto tests/unit
+	uv run --locked pytest -n auto tests/unit tests/alerts
 
 test-lab:
 	uv run --locked pytest -n 4 --dist loadgroup tests/lab
