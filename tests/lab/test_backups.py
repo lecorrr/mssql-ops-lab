@@ -16,7 +16,7 @@ from minio.commonconfig import COMPLIANCE
 from minio.error import S3Error
 from minio.retention import Retention
 
-from opslab import backups, group, lab, shell, sql, store
+from opslab import backups, group, lab, pruning, shell, sql, store
 
 COPY = "service_manual_test"
 DELAYED = "service_delayed"
@@ -570,6 +570,28 @@ def test_a_bucket_with_a_locked_file_in_it_cannot_be_deleted() -> None:
     time.sleep(4)
     operator.remove_object(bucket, "a", version_id=file.version_id)
     operator.remove_bucket(bucket)
+
+
+def test_prune_makes_room_as_soon_as_the_locks_allow_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Three files with the names of full backups, which is all that prune looks at, and locks of a few seconds.
+
+    In a store with locks a file can also be hidden. Then it is not listed any more, and nothing is won.
+    """
+    until = dt.datetime.now(tz=dt.UTC) + dt.timedelta(seconds=5)
+    database = f"prune_test_{uuid.uuid4().hex[:8]}"
+    names = [f"{database}/2026010{day}/{database}_full_2026010{day}T000000000_sql4.bak" for day in (1, 2, 3)]
+    for name in names:
+        store.client().put_object(lab.BUCKET, name, io.BytesIO(b"x"), length=1, retention=Retention(COMPLIANCE, until))
+    ours = list(store.files(database))
+    monkeypatch.setattr(store, "files", lambda: ours)
+    monkeypatch.setattr(backups, "refresh_catalog", lambda: None)
+    locked = pruning.prune(keep=dt.timedelta(0))
+    assert (locked.deleted, locked.locked, locked.kept) == (0, 2, 3)
+    time.sleep(5)
+    assert pruning.prune(keep=dt.timedelta(0)).deleted == 2
+    monkeypatch.undo()
+    assert [file.key for file in store.files(database, with_hidden=True)] == names[2:]
+    assert store.try_to_delete("operator", ours[2], for_good=True)
 
 
 def test_a_backup_that_fails_is_written_down_and_the_reason_comes_through() -> None:

@@ -105,3 +105,11 @@ def try_to_delete(user: str, file: StoredFile, *, for_good: bool) -> bool:
             return False
         raise
     return True
+
+
+def give_room_back() -> None:
+    """The store packs many files into one large one, and a deleted file leaves a hole in it. The large ones that are a
+    third holes are written anew every quarter of an hour. Somebody whose disk is full does not want to wait for that.
+    """
+    orders = "lock\nvolume.vacuum\nunlock\n"
+    shell.compose("exec", "-T", lab.STORE.name, "weed", "shell", "-master=127.0.0.1:9333", stdin=orders, timeout_s=1800)

@@ -9,6 +9,8 @@ from opslab import (
     __version__,
     console,
     packages,
+    pruning,
+    store,
     turn,
     vault,
 )
@@ -35,6 +37,16 @@ def _secrets(arguments: argparse.Namespace) -> None:
         console.say("Keep a copy of secrets/ on another disk. Without it the backups cannot be opened.")
 
 
+def _prune(_: argparse.Namespace) -> None:
+    result = pruning.prune()
+    console.say(f"{result.deleted} files with {result.bytes / 1e9:.1f} GB are out of the store, {result.kept} stay")
+    if result.locked:
+        console.say(f"{result.locked} more are old enough, but the lock on them has not run out yet")
+    if result.deleted:
+        console.step("the store gives the room back to the disk, and that can take some minutes")
+        store.give_room_back()
+
+
 def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(prog="opslab", description=__doc__)
     top.add_argument("--version", action="version", version=f"mssql-ops-lab {__version__}")
@@ -45,8 +57,13 @@ def parser() -> argparse.ArgumentParser:
         command.set_defaults(run=run)
         return command
 
+    _every_day(add)
     _to_build(add)
     return top
+
+
+def _every_day(add: Add) -> None:
+    add("prune", _prune, "delete backups from the store that nobody needs any more")
 
 
 def _to_build(add: Add) -> None:

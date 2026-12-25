@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from opslab import turn
+from opslab import cli, pruning, store, turn
 
 
 @pytest.fixture(autouse=True)
@@ -26,3 +26,13 @@ def test_work_goes_on_when_nobody_reads_the_output_any_more(tmp_path: Path) -> N
         program.stdout.close()
         assert (program.stderr.read(), program.wait(timeout=20)) == (b"", 0)
     assert (tmp_path / "done").exists()
+
+
+@pytest.mark.parametrize("deleted", [0, 3])
+def test_the_store_only_tidies_up_when_something_is_gone(deleted: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It writes its large files anew for that, and with many old backups that takes minutes."""
+    tidied: list[bool] = []
+    monkeypatch.setattr(pruning, "prune", lambda: pruning.Result(deleted, deleted * 10**9, 7, 1))
+    monkeypatch.setattr(store, "give_room_back", lambda: tidied.append(True))
+    assert cli.main(["prune"]) == 0
+    assert tidied == [True] * (deleted > 0)
