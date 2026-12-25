@@ -5,7 +5,7 @@ import contextlib
 import sys
 from collections.abc import Callable, Sequence
 
-from opslab import __version__, console, packages, turn
+from opslab import __version__, console, packages, turn, vault
 from opslab.errors import LabError
 
 # Only one of these at a time. All others can run beside them: cashiers sell while a drill breaks something.
@@ -20,6 +20,13 @@ type Add = Callable[[str, Command, str], argparse.ArgumentParser]
 def _packages(_: argparse.Namespace) -> None:
     for package, downloaded in packages.fetch_all():
         console.say(f"{'downloaded' if downloaded else 'have it'}  {package.name} {package.version}")
+
+
+def _secrets(arguments: argparse.Namespace) -> None:
+    made = vault.create(renew=arguments.renew)
+    console.say("\n".join(f"made {item}" for item in made) or "secrets/ has everything")
+    if made:
+        console.say("Keep a copy of secrets/ on another disk. Without it the backups cannot be opened.")
 
 
 def parser() -> argparse.ArgumentParser:

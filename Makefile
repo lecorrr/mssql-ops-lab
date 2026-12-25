@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help packages lint test check
+.PHONY: help secrets packages lint test check
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and pytest plugins ahead of
 # the virtual environment's.
@@ -9,10 +9,11 @@ unexport PYTHONPATH
 OPSLAB := uv run --locked opslab
 
 help:
+	@echo "secrets    passwords, keys and certificates that are missing"
 	@echo "packages   download Microsoft's packages and check their checksums"
 	@echo "check      lint and test, without the lab"
 
-packages:
+secrets packages:
 	$(OPSLAB) $@
 
 lint:
