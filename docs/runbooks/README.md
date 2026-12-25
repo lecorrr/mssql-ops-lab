@@ -20,6 +20,7 @@ uv run opslab status
 
 | What | Page |
 |---|---|
+| It works, but far too slowly | [slow](slow.md), [blocking](blocking.md) |
 
 ## Work was lost, or could be
 

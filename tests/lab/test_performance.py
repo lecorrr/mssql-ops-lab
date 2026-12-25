@@ -128,3 +128,27 @@ def test_waits_of_a_period_say_what_it_was_spent_on(toolbox: sql.Session, parts:
     )
     locks = [row for row in waits if row["WaitedFor"] == "locks"]
     assert sum(row["WaitMs"] for row in locks) >= 1400
+
+
+def test_the_query_store_says_which_queries_cost_most(toolbox: sql.Session, service_admin: sql.Session) -> None:
+    # The store leaves out what is cheap and ran fewer than 30 times, and begins to count from there.
+    number = uuid.uuid4().int % 10**9
+    for _ in range(60):
+        service_admin.rows(f"SELECT COUNT(*) AS n, {number} AS mark FROM repair.StatusChange WHERE OrderId > 5")
+    service_admin.run("EXEC sys.sp_query_store_flush_db")
+    top = toolbox.rows("EXEC perf.ShowTopQueries N'service', 'executions', 1, 100")
+    found = [row for row in top if str(number) in row["Statement"]]
+    assert len(found) == 1
+    assert 0 < found[0]["Executions"] <= 60
+
+
+@pytest.mark.parametrize("call", ["N'nosuch'", "N'service', 'beauty'"])
+def test_a_wrong_question_is_refused(toolbox: sql.Session, call: str) -> None:
+    with pytest.raises(sql.SqlError) as error:
+        toolbox.run(f"EXEC perf.ShowTopQueries {call}")
+    assert error.value.number in {55071, 55072}
+
+
+def test_advice_about_indexes_can_be_asked_for(toolbox: sql.Session) -> None:
+    unread = toolbox.rows("EXEC perf.ShowIndexAdvice N'service'")
+    assert all(row["Advice"] == "never read" for row in unread)

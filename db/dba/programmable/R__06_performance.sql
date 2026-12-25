@@ -251,3 +251,131 @@ FROM Tree AS T
 INNER JOIN Session AS S ON S.session_id = T.session_id
 OUTER APPLY sys.dm_exec_sql_text(S.sql_handle) AS Q;
 GO
+-- The queries that cost a database most, out of its Query Store. @By: duration, cpu, reads, writes or executions.
+CREATE OR ALTER PROCEDURE perf.ShowTopQueries
+    @DatabaseName sysname,
+    @By           varchar(10) = 'duration',
+    @HoursBack    smallint = 24,
+    @Top          smallint = 15
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Execute nvarchar(300) = QUOTENAME(@DatabaseName) + N'.sys.sp_executesql', @Order nvarchar(20);
+
+    IF DB_ID(@DatabaseName) IS NULL
+        THROW 55071, 'There is no database of that name.', 1;
+    SET @Order = CASE @By WHEN 'duration' THEN N'TotalMs' WHEN 'cpu' THEN N'CpuMs' WHEN 'reads' THEN N'ReadPages'
+        WHEN 'writes' THEN N'WrittenPages' WHEN 'executions' THEN N'Executions' END;
+    IF @Order IS NULL
+        THROW 55072, '@By is duration, cpu, reads, writes or executions.', 1;
+
+    DECLARE @Sql nvarchar(max) = N'
+        SELECT TOP (@Top)
+            Q.query_id AS QueryId, SUM(S.count_executions) AS Executions,
+            CONVERT(decimal(18, 1), SUM(S.avg_duration * S.count_executions) / 1000) AS TotalMs,
+            CONVERT(decimal(18, 1), SUM(S.avg_duration * S.count_executions) / 1000 / SUM(S.count_executions)) AS AverageMs,
+            CONVERT(decimal(18, 1), MAX(S.max_duration) / 1000.0) AS LongestMs,
+            CONVERT(decimal(18, 1), SUM(S.avg_cpu_time * S.count_executions) / 1000) AS CpuMs,
+            CONVERT(bigint, SUM(S.avg_logical_io_reads * S.count_executions)) AS ReadPages,
+            CONVERT(bigint, SUM(S.avg_logical_io_writes * S.count_executions)) AS WrittenPages,
+            COUNT(DISTINCT P.plan_id) AS Plans, OBJECT_NAME(Q.object_id) AS InProcedure, LEFT(T.query_sql_text, 1000) AS Statement
+        FROM sys.query_store_runtime_stats AS S
+        INNER JOIN sys.query_store_runtime_stats_interval AS I ON I.runtime_stats_interval_id = S.runtime_stats_interval_id
+        INNER JOIN sys.query_store_plan AS P ON P.plan_id = S.plan_id
+        INNER JOIN sys.query_store_query AS Q ON Q.query_id = P.query_id
+        INNER JOIN sys.query_store_query_text AS T ON T.query_text_id = Q.query_text_id
+        WHERE I.end_time >= DATEADD(HOUR, -@HoursBack, SYSUTCDATETIME()) AND Q.is_internal_query = 0
+        GROUP BY Q.query_id, Q.object_id, T.query_sql_text
+        ORDER BY ' + @Order + N' DESC;';
+    EXEC @Execute @Sql, N'@Top smallint, @HoursBack smallint', @Top = @Top, @HoursBack = @HoursBack;
+END;
+GO
+-- Queries that have become slower by a factor lately: their average before and after a moment, and whether they got
+-- another plan. A new plan can be forced back to the old one with sp_query_store_force_plan, in the database itself.
+CREATE OR ALTER PROCEDURE perf.ShowRegressedQueries
+    @DatabaseName sysname,
+    @Since        datetime2(0),             -- UTC: when it began to be slow
+    @HoursBefore  smallint = 168,
+    @Factor       decimal(5, 1) = 2
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    IF DB_ID(@DatabaseName) IS NULL
+        THROW 55071, 'There is no database of that name.', 1;
+
+    DECLARE @Execute nvarchar(300) = QUOTENAME(@DatabaseName) + N'.sys.sp_executesql';
+    EXEC @Execute N'
+        WITH Used AS
+        (
+            SELECT
+                P.query_id, S.plan_id, IIF(S.first_execution_time >= @Since, 1, 0) AS IsAfter, S.count_executions AS Executions,
+                S.avg_cpu_time * S.count_executions AS Cpu, S.avg_duration * S.count_executions AS Duration,
+                S.avg_logical_io_reads * S.count_executions AS Reads, S.last_execution_time
+            FROM sys.query_store_runtime_stats AS S
+            INNER JOIN sys.query_store_plan AS P ON P.plan_id = S.plan_id
+            WHERE S.last_execution_time >= DATEADD(HOUR, -@HoursBefore, @Since)
+        ),
+        Compared AS
+        (
+            SELECT
+                query_id,
+                SUM(IIF(IsAfter = 0, Duration, 0)) / NULLIF(SUM(IIF(IsAfter = 0, Executions, 0)), 0) / 1000 AS BeforeMs,
+                SUM(IIF(IsAfter = 1, Duration, 0)) / NULLIF(SUM(IIF(IsAfter = 1, Executions, 0)), 0) / 1000 AS AfterMs,
+                SUM(IIF(IsAfter = 0, Reads, 0)) / NULLIF(SUM(IIF(IsAfter = 0, Executions, 0)), 0) AS BeforePages,
+                SUM(IIF(IsAfter = 1, Reads, 0)) / NULLIF(SUM(IIF(IsAfter = 1, Executions, 0)), 0) AS AfterPages,
+                SUM(IIF(IsAfter = 1, Executions, 0)) AS ExecutionsAfter,
+                MAX(IIF(IsAfter = 0, plan_id, NULL)) AS PlanBefore, MAX(IIF(IsAfter = 1, plan_id, NULL)) AS PlanAfter
+            FROM Used
+            GROUP BY query_id
+        )
+        SELECT
+            C.query_id AS QueryId, CONVERT(decimal(18, 1), C.BeforeMs) AS BeforeMs, CONVERT(decimal(18, 1), C.AfterMs) AS AfterMs,
+            CONVERT(bigint, C.BeforePages) AS BeforePages, CONVERT(bigint, C.AfterPages) AS AfterPages, C.ExecutionsAfter,
+            C.PlanBefore, C.PlanAfter, LEFT(T.query_sql_text, 1000) AS Statement
+        FROM Compared AS C
+        INNER JOIN sys.query_store_query AS Q ON Q.query_id = C.query_id
+        INNER JOIN sys.query_store_query_text AS T ON T.query_text_id = Q.query_text_id
+        WHERE C.AfterMs >= C.BeforeMs * @Factor AND C.AfterMs > 1
+        ORDER BY (C.AfterMs - C.BeforeMs) * C.ExecutionsAfter DESC;',
+        N'@Since datetime2(0), @HoursBefore smallint, @Factor decimal(5, 1)',
+        @Since = @Since, @HoursBefore = @HoursBefore, @Factor = @Factor;
+END;
+GO
+-- What the optimizer has missed, and which indexes nobody has read since the server started. Both are hints and not
+-- orders: an index that is only used on the last day of a quarter looks unused on all others.
+-- In a 1C database neither is for CREATE or DROP INDEX. There an index is a property of a field in the configuration.
+CREATE OR ALTER PROCEDURE perf.ShowIndexAdvice
+    @DatabaseName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    IF DB_ID(@DatabaseName) IS NULL
+        THROW 55071, 'There is no database of that name.', 1;
+
+    SELECT TOP (20)
+        N'missing' AS Advice, OBJECT_NAME(D.object_id, D.database_id) AS TableName, NULL AS IndexName,
+        CONCAT(D.equality_columns, N', ' + D.inequality_columns, N' include ' + D.included_columns) AS Columns,
+        S.user_seeks + S.user_scans AS TimesWanted, CONVERT(decimal(5, 1), S.avg_user_impact) AS ExpectedGainPct, S.last_user_seek AS LastAt
+    FROM sys.dm_db_missing_index_details AS D
+    INNER JOIN sys.dm_db_missing_index_groups AS G ON G.index_handle = D.index_handle
+    INNER JOIN sys.dm_db_missing_index_group_stats AS S ON S.group_handle = G.index_group_handle
+    WHERE D.database_id = DB_ID(@DatabaseName)
+    ORDER BY S.avg_total_user_cost * S.avg_user_impact * (S.user_seeks + S.user_scans) DESC;
+
+    DECLARE @Execute nvarchar(300) = QUOTENAME(@DatabaseName) + N'.sys.sp_executesql';
+    EXEC @Execute N'
+        SELECT TOP (20)
+            N''never read'' AS Advice, OBJECT_NAME(I.object_id) AS TableName, I.name AS IndexName,
+            COALESCE(U.user_updates, 0) AS TimesWritten, SUM(P.used_page_count) / 128 AS SizeMb,
+            (SELECT sqlserver_start_time FROM sys.dm_os_sys_info) AS CountedSince
+        FROM sys.indexes AS I
+        INNER JOIN sys.dm_db_partition_stats AS P ON P.object_id = I.object_id AND P.index_id = I.index_id
+        LEFT JOIN sys.dm_db_index_usage_stats AS U ON U.database_id = DB_ID() AND U.object_id = I.object_id AND U.index_id = I.index_id
+        WHERE I.index_id > 1 AND I.is_unique = 0 AND OBJECTPROPERTY(I.object_id, ''IsUserTable'') = 1
+            AND COALESCE(U.user_seeks, 0) + COALESCE(U.user_scans, 0) + COALESCE(U.user_lookups, 0) = 0
+        GROUP BY I.object_id, I.name, U.user_updates
+        ORDER BY SUM(P.used_page_count) DESC;';
+END;
