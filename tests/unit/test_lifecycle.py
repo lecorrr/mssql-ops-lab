@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from opslab import clocks, cluster, group, lab, lifecycle, monitoring, room, servers, shell, store, turn
+from opslab import clocks, cluster, group, lab, lifecycle, monitoring, room, servers, shell, sql, store, turn
 from opslab.errors import LabError
 
 
@@ -35,7 +35,30 @@ def test_nobody_is_told_that_less_than_nothing_is_free_again(monkeypatch: pytest
     monkeypatch.setattr(room, "docker_folder", lambda: lab.ROOT)
     monkeypatch.setattr(room, "available_memory", lambda: next(available))
     monkeypatch.setattr(shell, "compose", lambda *_, **__: "")
+    monkeypatch.setattr(group, "primary", lambda: "sql1")
+    monkeypatch.setattr(cluster, "write_everything_down", lambda _: None)
     assert lifecycle.stop().memory == 0
+
+
+def test_everything_is_written_down_before_a_stop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The old primary took back page by page what it had not written yet, and the next start took four minutes."""
+    done: list[str] = []
+    monkeypatch.setattr(group, "primary", lambda: "sql3")
+    monkeypatch.setattr(cluster, "write_everything_down", lambda server: done.append(f"CHECKPOINT on {server}"))
+    monkeypatch.setattr(shell, "compose", lambda *command, **_: done.append(command[0]))
+    lifecycle.stop()
+    assert done == ["CHECKPOINT on sql3", "stop"]
+
+
+def test_a_lab_without_a_primary_can_be_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    def nobody() -> str:
+        raise sql.SqlError(20009, "nobody answers")
+
+    done: list[str] = []
+    monkeypatch.setattr(group, "primary", nobody)
+    monkeypatch.setattr(shell, "compose", lambda *command, **_: done.append(command[0]))
+    lifecycle.stop()
+    assert done == ["stop"]
 
 
 def test_what_could_not_be_deleted_is_named(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

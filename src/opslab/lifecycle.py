@@ -6,6 +6,7 @@ Memory is the reason that this is not just `docker compose`: SQL Server keeps wh
 
 import shutil
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,6 +45,9 @@ def start() -> None:
 
 def stop() -> Freed:
     """Stops everything. The disks stay as they are."""
+    # Without it the next start can take minutes longer: docs/postmortems/06-the-slow-return.md
+    with suppress(LabError):  # Nobody may be the primary, and it has to stop all the same.
+        cluster.write_everything_down(group.primary())
     return _measure(lambda: shell.compose("stop", timeout_s=300))
 
 

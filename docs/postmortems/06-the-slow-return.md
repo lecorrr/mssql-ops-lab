@@ -22,5 +22,8 @@ the load.
 - `opslab move` makes a checkpoint in every database of the group right before the move. Until all three replicas had
   everything again it took **44 seconds instead of 162**.
 - The move after a rolling update does the same: [move-the-primary](../runbooks/move-the-primary.md).
+- `make stop` makes one too, because the cluster often chooses another primary at the next start. In four such starts
+  all three replicas had everything 22 to 32 seconds after there was a primary. Without the checkpoint it was 41 to 177
+  seconds, in three starts.
 - After a failure nobody can make a checkpoint first. So the return of a server after a power cut can take minutes, and
   the page [replica-not-synchronized](../runbooks/replica-not-synchronized.md) says so.
