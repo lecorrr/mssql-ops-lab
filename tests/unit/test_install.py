@@ -2,8 +2,11 @@
 
 import os
 import subprocess
+import threading
 
-from opslab import install
+import pytest
+
+from opslab import install, lab, packages, shell, sql
 
 OUTPUT = """
 TASK [engine : Configure the instance] *****************************************
@@ -40,3 +43,34 @@ def test_ansible_is_found_no_matter_how_the_program_was_started() -> None:
     """A server had already been thrown away when the program found out that the shell does not know Ansible."""
     nowhere = {**os.environ, "PATH": "/nowhere"}
     subprocess.run([install.ANSIBLE, "--version"], env=nowhere, capture_output=True, check=True)
+
+
+def test_what_is_missing_is_fetched_before_anything_is_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only `make up` had fetched the packages, and nothing else could install a server on a fresh computer."""
+    steps: list[str] = []
+
+    def program(command: list[str], **_: object) -> str:
+        steps.append(command[1])
+        return ""
+
+    monkeypatch.setattr(packages, "fetch_missing", lambda: steps.append("packages"))
+    monkeypatch.setattr(install, "build_in_use", lambda: install.BUILDS[0])
+    monkeypatch.setattr(shell, "run", program)
+    monkeypatch.setattr(shell, "show", program)
+    install.run()
+    install.show()
+    assert steps == ["packages", "site.yml"] * 2
+
+
+def test_all_servers_are_asked_at_once_for_their_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When three were lost, each of them kept people waiting for four seconds, one after the other."""
+    everybody = threading.Barrier(len(lab.SERVERS))
+
+    def build_of(server: str) -> str:
+        everybody.wait(timeout=5)
+        if server != lab.RECOVERY.name:
+            raise sql.SqlError(20009, "nobody answers")
+        return install.BUILDS[-1]
+
+    monkeypatch.setattr(install, "build_of", build_of)
+    assert install.build_in_use() == install.BUILDS[-1]

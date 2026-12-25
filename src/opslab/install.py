@@ -3,9 +3,11 @@
 import os
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from opslab import lab, packages, shell
+from opslab import lab, packages, shell, sql
+from opslab.errors import LabError
 
 # Ansible reads its settings from the folder that it is started in.
 FOLDER: Path = lab.ANSIBLE
@@ -14,9 +16,39 @@ THE_LAB = "replicas:recovery"
 # It is installed together with this program. The shell knows where that is only if `uv run` has started it.
 ANSIBLE = str(Path(sys.executable).with_name("ansible-playbook"))
 
+BUILDS = tuple(packages.engine_builds())
+
+
+def build_of(server: str) -> str:
+    """The name in infra/packages.json of the build that is running there."""
+    with sql.connect(server, login_timeout_s=3) as session:
+        found = str(session.value("SELECT CONVERT(varchar(40), SERVERPROPERTY('ProductVersion'))"))
+    for name, version in packages.engine_builds().items():
+        if version.split("-")[0] == found:
+            return name
+    raise LabError(f"{server} runs {found}, and infra/packages.json does not know that build")
+
+
+def build_in_use(otherwise: str = BUILDS[0]) -> str:
+    """What the servers run, the newest if they differ. A primary cannot send its log to a server with an older build.
+
+    On the first day there is nobody to ask, and it is the oldest one, so that there is something to update.
+    """
+
+    def ask(server: str) -> str | None:
+        try:
+            return build_of(server)
+        except sql.SqlError:
+            return None
+
+    # All at once: a server that is gone lets people wait for seconds, and sometimes three of them are.
+    with ThreadPoolExecutor(len(lab.SERVERS)) as pool:
+        found = [build for build in pool.map(ask, [server.name for server in lab.SERVERS]) if build]
+    return max(found, key=BUILDS.index, default=otherwise)
+
 
 def _command(playbook: str, limit: str, values: dict[str, str]) -> list[str]:
-    values = {**values}
+    values = {"engine_build": build_in_use(), **values}
     extra = [argument for name, value in values.items() for argument in ("--extra-vars", f"{name}={value}")]
     return [ANSIBLE, playbook, "--limit", limit, *extra]
 

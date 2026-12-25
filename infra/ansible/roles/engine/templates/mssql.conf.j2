@@ -1,0 +1,25 @@
+[filelocation]
+defaultdatadir = /sql/data
+defaultlogdir = /sql/log
+defaultbackupdir = /sql/work
+
+[hadr]
+hadrenabled = {{ 1 if inventory_hostname in groups['replicas'] else 0 }}
+
+[memory]
+memorylimitmb = {{ engine_memory_mb }}
+
+[network]
+tlscert = /var/opt/mssql/tls/server.crt
+tlskey = /var/opt/mssql/tls/server.key
+tlsprotocols = 1.2
+forceencryption = 1
+
+[sqlagent]
+enabled = true
+
+[telemetry]
+customerfeedback = false
+
+[EULA]
+accepteula = Y

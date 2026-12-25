@@ -1,0 +1,103 @@
+# One SQL Server instance: installed, configured before its first start, and listening with a certificate.
+- name: Look at what is installed
+  ansible.builtin.package_facts:
+
+# A build that is installed is never changed here. That is what patch.yml is for, one server at a time.
+- name: Install SQL Server
+  ansible.builtin.apt:
+    deb: "{{ package_dir }}/{{ locked.files | selectattr('name', 'eq', 'mssql-server')
+      | selectattr('version', 'eq', locked.engine[engine_build]) | map(attribute='path') | first | basename }}"
+  when: "'mssql-server' not in ansible_facts.packages"
+
+- name: Make a folder for each kind of file
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: mssql
+    group: mssql
+    mode: "0750"
+  loop:
+    - /sql/data
+    - /sql/log
+    - /sql/tempdb
+    - /sql/work
+    - /var/opt/mssql/tls
+    - /var/opt/mssql/security/ca-certificates
+
+# SQL Server reads this folder when it starts, so the store's authority has to be there before.
+- name: Let SQL Server trust the backup store
+  ansible.builtin.copy:
+    src: "{{ secrets_dir }}/pki/ca.crt"
+    dest: /var/opt/mssql/security/ca-certificates/lab-ca.crt
+    owner: mssql
+    group: mssql
+    mode: "0440"
+  notify: Restart SQL Server
+
+- name: Give the instance its certificate and key
+  ansible.builtin.copy:
+    src: "{{ secrets_dir }}/pki/{{ inventory_hostname }}.{{ item }}"
+    dest: "/var/opt/mssql/tls/server.{{ item }}"
+    owner: mssql
+    group: mssql
+    mode: "0400"
+  loop: [crt, key]
+  loop_control:
+    label: "server.{{ item }}"
+  no_log: "{{ item == 'key' }}"
+  notify: Restart SQL Server
+
+# Owner and mode are what `mssql-conf setup` makes of them. With others the second run on every new server would have
+# something to correct, and ask for a restart because of it.
+- name: Configure the instance
+  ansible.builtin.template:
+    src: mssql.conf.j2
+    dest: /var/opt/mssql/mssql.conf
+    owner: mssql
+    group: mssql
+    mode: "0660"
+  notify: Restart SQL Server
+
+- name: Make a folder for additions to the service
+  ansible.builtin.file:
+    path: /etc/systemd/system/mssql-server.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Let "started" mean that the databases are open
+  ansible.builtin.copy:
+    src: "{{ item.file }}"
+    dest: "{{ item.path }}"
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { file: wait-until-ready.sh, path: /usr/local/sbin/wait-until-ready.sh, mode: "0755" }
+    - { file: ready.conf, path: /etc/systemd/system/mssql-server.service.d/ready.conf, mode: "0644" }
+  loop_control:
+    label: "{{ item.path }}"
+  register: engine_unit
+
+- name: Create the system databases
+  ansible.builtin.command: /opt/mssql/bin/mssql-conf -n setup accept-eula
+  args:
+    creates: /var/opt/mssql/data/master.mdf
+  environment:
+    MSSQL_SA_PASSWORD: "{{ passwords.sa }}"
+    MSSQL_PID: Developer
+    MSSQL_COLLATION: "{{ engine_collation }}"
+    ACCEPT_EULA: "Y"
+  no_log: true
+  register: engine_setup
+
+- name: Start SQL Server now and at every boot
+  ansible.builtin.systemd_service:
+    name: mssql-server
+    enabled: true
+    state: started
+    daemon_reload: "{{ engine_unit is changed }}"
+
+- name: Apply a changed configuration before going on
+  ansible.builtin.meta: flush_handlers

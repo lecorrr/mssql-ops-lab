@@ -1,0 +1,26 @@
+# It only asks. The systemd module would want to know which state to bring about.
+- name: See whether this server is in a running cluster
+  ansible.builtin.command: systemctl is-active pacemaker  # noqa: command-instead-of-module
+  listen: Restart SQL Server
+  register: engine_cluster
+  failed_when: false
+  changed_when: false
+
+# Before the server is in a cluster nobody depends on it. The restart waits until all databases are open.
+- name: Restart SQL Server right away
+  ansible.builtin.systemd_service:
+    name: mssql-server
+    state: restarted
+  listen: Restart SQL Server
+  when: engine_cluster.stdout != 'active'
+
+# Later it would restart all three replicas at once, and with them everybody's work.
+- name: Leave the restart to the rolling playbook
+  ansible.builtin.copy:
+    content: "The configuration of SQL Server has changed. It takes effect with the next restart: make patch\n"
+    dest: /var/opt/mssql/restart-due
+    owner: root
+    group: root
+    mode: "0644"
+  listen: Restart SQL Server
+  when: engine_cluster.stdout == 'active'

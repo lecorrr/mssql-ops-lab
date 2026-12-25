@@ -1,0 +1,20 @@
+# The databases that live here use this collation. Temporary tables take theirs from the instance, and where the two
+# differ, comparing a text in one with a text in the other is an error.
+engine_collation: Ukrainian_CI_AS
+
+# What SQL Server may use altogether, in MB. compose.yaml gives a replica 2560 and the cluster needs its part of that,
+# and sql4 has 3072 with Integration Services beside the engine.
+engine_memory_mb: 2048
+
+# Who may log in. The SIDs are written down because a database remembers its users by SID: with another one on every
+# replica, the application would be locked out after a failover. db/instance/logins.sql.j2 has the rights.
+engine_logins:
+  - { name: cluster_agent, sid: "0x6E1F0C5D2B9A4C37A8E1D45F70B3C201" }
+  - { name: monitoring, sid: "0x6E1F0C5D2B9A4C37A8E1D45F70B3C202" }
+  - { name: onec_server, sid: "0x6E1F0C5D2B9A4C37A8E1D45F70B3C203" }
+  - { name: service_app, sid: "0x6E1F0C5D2B9A4C37A8E1D45F70B3C204" }
+  - { name: etl, sid: "0x6E1F0C5D2B9A4C37A8E1D45F70B3C205" }
+  - { name: replication, sid: "0x6E1F0C5D2B9A4C37A8E1D45F70B3C206" }
+  - { name: backup_catalog, sid: "0x6E1F0C5D2B9A4C37A8E1D45F70B3C207" }
+
+engine_store_url: s3://s3:8333/backups
