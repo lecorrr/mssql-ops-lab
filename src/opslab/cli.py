@@ -16,9 +16,11 @@ from opslab import (
     explain,
     group,
     history,
+    install,
     lab,
     lifecycle,
     packages,
+    patch,
     promises,
     pruning,
     rebuild,
@@ -202,6 +204,10 @@ def _sell(arguments: argparse.Namespace) -> None:
     console.say(f"{report}. Lost: {len(cashiers.missing(report.sales))}")
 
 
+def _patch(arguments: argparse.Namespace) -> None:
+    patch.roll(install.build_in_use() if arguments.to == "same" else arguments.to)
+
+
 def _prune(_: argparse.Namespace) -> None:
     result = pruning.prune()
     console.say(f"{result.deleted} files with {result.bytes / 1e9:.1f} GB are out of the store, {result.kept} stay")
@@ -271,7 +277,16 @@ def _every_day(add: Add) -> None:
     command.add_argument("command_line", nargs="?", metavar="COMMAND")
     command = add("move", _move, "make another server the primary")
     command.add_argument("server", nargs="?", choices=REPLICAS, help="default: any that has everything")
+    command = add("patch", _patch, "update SQL Server on one server after the other")
+    command.add_argument(
+        "--to",
+        choices=[*install.BUILDS, "same"],
+        default=install.BUILDS[-1],
+        help="same: only restart the servers where a changed setting waits for it",
+    )
     add("prune", _prune, "delete backups from the store that nobody needs any more")
+    command = add("explain", _explain, "the trade system's tables with the names people know, or the fields of one")
+    command.add_argument("table", nargs="?")
 
 
 def _to_repair(add: Add) -> None:

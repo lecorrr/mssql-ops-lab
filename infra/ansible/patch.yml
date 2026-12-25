@@ -1,0 +1,49 @@
+# Puts another build of SQL Server on one server. `opslab patch` calls it for one after the other, and sees to it that
+# it is never the primary's turn. Started by hand for all of them it would still take them one by one, but the primary too.
+- name: Change the build of SQL Server
+  hosts: all
+  serial: 1
+  become: true
+  gather_facts: false
+  vars_files: [../../secrets/lab.yml]
+  vars:
+    patch_build: "{{ locked.engine[engine_build] }}"
+  tasks:
+    - name: Look at what is installed
+      ansible.builtin.package_facts:
+
+    - name: Stop SQL Server
+      ansible.builtin.systemd_service:
+        name: mssql-server
+        state: stopped
+
+    # Microsoft supports going back too, as long as the major version stays the same.
+    - name: Install the build
+      ansible.builtin.apt:
+        deb: "{{ package_dir }}/{{ locked.files | selectattr('name', 'eq', item) | selectattr('version', 'eq', patch_build)
+          | map(attribute='path') | first | basename }}"
+        allow_downgrade: true
+      loop: "{{ ['mssql-server', 'mssql-server-ha'] | select('in', ansible_facts.packages) }}"
+
+    # The first start with another build changes the system databases. The service says "started" when that is done.
+    - name: Start SQL Server
+      ansible.builtin.systemd_service:
+        name: mssql-server
+        state: started
+
+    - name: Ask it which build it is
+      ansible.builtin.command:
+        argv: "{{ sqlcmd + [sql_login, '-h', '-1', '-Q', \"SET NOCOUNT ON; SELECT CONVERT(varchar(40), SERVERPROPERTY('ProductVersion'))\"] }}"
+      environment:
+        SQLCMDPASSWORD: "{{ sql_password }}"
+      register: patch_answer
+      changed_when: false
+      retries: 60
+      delay: 2
+      until: patch_answer.rc == 0
+      failed_when: patch_answer.rc != 0 or patch_answer.stdout | trim != patch_build.split('-')[0]
+
+    - name: Take away the note that a restart is due
+      ansible.builtin.file:
+        path: /var/opt/mssql/restart-due
+        state: absent
