@@ -23,6 +23,24 @@
     mode: "0644"
   notify: Reload the cluster's configuration
 
+- name: Make a place for the additions to the cluster's service
+  ansible.builtin.file:
+    path: /etc/systemd/system/pacemaker.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Say what comes before the cluster at every boot, and what right after its start
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/pacemaker.service.d/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [private-number.conf]
+  register: cluster_additions
+
 - name: Give the agent its login
   ansible.builtin.copy:
     content: "cluster_agent\n{{ passwords.cluster_agent }}\n"

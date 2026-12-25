@@ -5,6 +5,7 @@ import subprocess
 import threading
 
 import pytest
+import yaml
 
 from opslab import install, lab, packages, shell, sql
 
@@ -60,6 +61,23 @@ def test_what_is_missing_is_fetched_before_anything_is_installed(monkeypatch: py
     install.run()
     install.show()
     assert steps == ["packages", "site.yml"] * 2
+
+
+def test_a_new_server_meets_the_cluster_last() -> None:
+    """A running cluster looks at it at once. What is missing then is a failure, and the server is left out for minutes.
+
+    And the settings arrive only after it has asked for them, so in the end it has to be made to ask again.
+    """
+    tasks = yaml.safe_load((lab.ANSIBLE / "roles/cluster/tasks/main.yml").read_text())
+    names = [task["name"] for task in tasks]
+    steps = [
+        "Give the agent its login",
+        "Join the group and let the cluster's agent manage it",
+        "Start the cluster now and at every boot",
+        "Hand the group and its address over to the cluster",
+        "Let a new server read the cluster's settings",
+    ]
+    assert [name for name in names if name in steps] == steps
 
 
 def test_all_servers_are_asked_at_once_for_their_build(monkeypatch: pytest.MonkeyPatch) -> None:
