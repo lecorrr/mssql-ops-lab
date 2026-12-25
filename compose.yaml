@@ -40,6 +40,12 @@ x-packages: &packages
   read_only: true
   bind: { create_host_path: false }
 
+x-service: &service
+  restart: "no"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+
 services:
   sql1:
     <<: *server
@@ -74,6 +80,29 @@ services:
     memswap_limit: 3g
     networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.14" } }
     volumes: ["sql4-system:/var/opt/mssql", "sql4-data:/sql", *packages]
+
+  # Not a service: `opslab` runs it for each database and server, and it is gone afterwards.
+  migrate:
+    <<: *service
+    image: flyway/flyway:13.14.0@sha256:28aa7627cfdef45afd8a49d69db01f119a70b88feed109bf0a43ce44f3cbb213
+    profiles: [tools]
+    command: migrate
+    environment:
+      FLYWAY_USER: lab_dba
+      FLYWAY_CONNECT_RETRIES: "10"
+      # Its own table stays out of dbo, where the trade system's platform thinks that everything belongs to it.
+      FLYWAY_DEFAULT_SCHEMA: flyway
+      FLYWAY_PLACEHOLDER_REPLACEMENT: "false"
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+      REDGATE_DISABLE_TELEMETRY: "true"
+      JAVA_ARGS: -Xmx192m
+    mem_limit: 512m
+    memswap_limit: 512m
+    networks: [servers]
+    extra_hosts: *names
+    volumes:
+      - ./db:/db:ro
+      - ./secrets/pki/ca.p12:/flyway/ca.p12:ro
 
 networks:
   # Internal: the servers cannot reach the internet, and nothing outside this computer can reach them.

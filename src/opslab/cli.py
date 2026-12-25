@@ -5,7 +5,13 @@ import contextlib
 import sys
 from collections.abc import Callable, Sequence
 
-from opslab import __version__, console, packages, turn, vault
+from opslab import (
+    __version__,
+    console,
+    packages,
+    turn,
+    vault,
+)
 from opslab.errors import LabError
 
 # Only one of these at a time. All others can run beside them: cashiers sell while a drill breaks something.
