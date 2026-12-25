@@ -1,0 +1,42 @@
+-- The logins of the applications and tools, the same on every server: name, SID and password.
+-- A password that was changed in secrets/ is changed here too. Says 'changed:' for what it did.
+SET NOCOUNT ON;
+GO
+CREATE PROCEDURE #EnsureLogin @Name sysname, @Sid varbinary(16), @Password nvarchar(128)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @FoundSid varbinary(85), @Hash varbinary(256), @Sql nvarchar(max), @Error nvarchar(400);
+
+    SELECT @FoundSid = sid, @Hash = password_hash FROM sys.sql_logins WHERE name = @Name;
+
+    IF @FoundSid IS NULL
+        SET @Sql = N'CREATE LOGIN ' + QUOTENAME(@Name) + N' WITH PASSWORD = ' + QUOTENAME(@Password, '''')
+            + N', SID = ' + CONVERT(nvarchar(40), @Sid, 1) + N', CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;';
+    ELSE IF @FoundSid <> @Sid
+    BEGIN
+        SET @Error = N'Login ' + @Name + N' has another SID here than on the other servers. Drop it and run this again.';
+        THROW 55001, @Error, 1;
+    END;
+    ELSE IF PWDCOMPARE(@Password, @Hash) = 0
+        SET @Sql = N'ALTER LOGIN ' + QUOTENAME(@Name) + N' WITH PASSWORD = ' + QUOTENAME(@Password, '''') + N';';
+
+    IF @Sql IS NOT NULL
+    BEGIN
+        EXEC sys.sp_executesql @Sql;
+        PRINT N'changed: login ' + @Name;
+    END;
+END;
+GO
+{% for login in engine_logins %}
+EXEC #EnsureLogin N'{{ login.name }}', {{ login.sid }}, N'{{ passwords[login.name] }}';
+{% endfor %}
+GO
+-- What a login may do on the server. What it may do inside a database is in that database's migrations.
+-- The cluster asks for the state of the group and of the server. sp_server_diagnostics needs the second.
+GRANT VIEW SERVER STATE TO cluster_agent;
+GRANT VIEW SERVER STATE TO monitoring;
+GRANT VIEW ANY DEFINITION TO monitoring;
+-- The load of the warehouse asks a replica how far it is.
+GRANT VIEW SERVER PERFORMANCE STATE TO etl;

@@ -101,3 +101,63 @@
 
 - name: Apply a changed configuration before going on
   ansible.builtin.meta: flush_handlers
+
+# sa is used once, to create the first administrator, who then switches it off.
+- name: See whether the administrator exists
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-Q', 'SELECT 1'] }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  register: engine_administrator
+  failed_when: false
+  changed_when: false
+
+- name: Create the administrator
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + ['sa', '-i', '/dev/stdin'] }}"
+    stdin: "{{ lookup('ansible.builtin.file', sql_dir ~ '/administrator.sql') }}"
+  environment:
+    SQLCMDPASSWORD: "{{ passwords.sa }}"
+    ADMINISTRATOR_PASSWORD: "{{ sql_password }}"
+  when: engine_administrator.rc != 0
+  changed_when: true
+
+- name: Give tempdb its place and size
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-i', '/dev/stdin'] }}"
+    stdin: "{{ lookup('ansible.builtin.file', sql_dir ~ '/tempdb.sql') }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  register: engine_tempdb
+  changed_when: "'changed:' in engine_tempdb.stdout"
+  notify: Restart SQL Server
+
+- name: Apply it before anybody uses the server
+  ansible.builtin.meta: flush_handlers
+
+- name: Create the logins that are missing
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-i', '/dev/stdin'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', sql_dir ~ '/logins.sql.j2') }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  no_log: true
+  register: engine_logins_result
+  changed_when: "'changed:' in engine_logins_result.stdout"
+
+- name: Import the certificate that encrypts the backups
+  ansible.builtin.include_tasks: certificate.yml
+  vars:
+    engine_certificate_name: backup
+
+- name: Give SQL Server its key to the backup store
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-i', '/dev/stdin'] }}"
+    stdin: "{{ lookup('ansible.builtin.file', sql_dir ~ '/store_credential.sql') }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+    STORE_URL: "{{ engine_store_url }}"
+    STORE_KEY: "{{ store.sqlserver.access_key }}:{{ store.sqlserver.secret_key }}"
+  no_log: true
+  register: engine_store
+  changed_when: "'changed:' in engine_store.stdout"

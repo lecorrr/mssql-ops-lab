@@ -23,6 +23,7 @@ lint:
 	uv run --locked ruff format --check .
 	uv run --locked ruff check .
 	uv run --locked mypy
+	uv run --locked sqlfluff lint db
 	cd infra/ansible && uv run --locked ansible-lint --offline
 
 test:

@@ -1,0 +1,39 @@
+# Brings one certificate with its key into master, if it is not there yet. SQL Server can only read it from a file, and
+# the file does not stay.
+- name: "See whether the certificate is there: {{ engine_certificate_name }}"
+  ansible.builtin.command:
+    argv: >-
+      {{ sqlcmd + [sql_login, '-h', '-1', '-Q', "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.certificates
+      WHERE name = N'" ~ engine_certificate_name ~ "_certificate'"] }}
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  register: engine_certificate
+  changed_when: false
+
+- name: "Import the certificate: {{ engine_certificate_name }}"
+  when: engine_certificate.stdout | trim == '0'
+  block:
+    - name: Bring the file
+      ansible.builtin.copy:
+        src: "{{ secrets_dir }}/pki/{{ engine_certificate_name }}.pfx"
+        dest: "/var/opt/mssql/tls/{{ engine_certificate_name }}.pfx"
+        owner: mssql
+        group: mssql
+        mode: "0400"
+      no_log: true
+
+    - name: Read it into master
+      ansible.builtin.command:
+        argv: "{{ sqlcmd + [sql_login, '-i', '/dev/stdin'] }}"
+        stdin: "{{ lookup('ansible.builtin.file', sql_dir ~ '/certificate.sql') }}"
+      environment:
+        SQLCMDPASSWORD: "{{ sql_password }}"
+        CERTIFICATE_NAME: "{{ engine_certificate_name }}"
+        FILE_PASSWORD: "{{ passwords.certificate_file }}"
+        MASTER_KEY_PASSWORD: "{{ passwords.master_key }}"
+      changed_when: true
+  always:
+    - name: Remove the file
+      ansible.builtin.file:
+        path: "/var/opt/mssql/tls/{{ engine_certificate_name }}.pfx"
+        state: absent
