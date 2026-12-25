@@ -1,5 +1,8 @@
 """Makes the trouble that a DBA is called for, and looks whether the toolbox can say what happened."""
 
+import datetime as dt
+import threading
+import time
 import uuid
 from collections.abc import Iterator
 
@@ -25,6 +28,82 @@ def parts(service_admin: sql.Session) -> list[int]:
         )
         for _ in range(2)
     ]
+
+
+def incidents(toolbox: sql.Session, kind: str, since: dt.datetime, word: str) -> list[sql.Row]:
+    """The event session writes its file every five seconds."""
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        found = toolbox.rows("EXEC perf.ShowIncidents %s, %s", (since.isoformat()[:19], kind))
+        matching = [row for row in found if word in (row["Statement"] or "")]
+        if matching:
+            return matching
+        time.sleep(1)
+    return []
+
+
+def test_a_deadlock_is_written_down_with_both_sides(toolbox: sql.Session, parts: list[int]) -> None:
+    began = toolbox.value("SELECT SYSUTCDATETIME() AS now")
+    both_have_one = threading.Barrier(2)
+    errors: list[int] = []
+
+    def take(first: int, second: int) -> None:
+        with sql.connect(lab.LISTENER.name, "service", name=f"counter {first}") as session:
+            session.run("BEGIN TRANSACTION; UPDATE repair.Part SET Price += 1 WHERE PartId = %s", (first,))
+            both_have_one.wait(timeout=10)
+            try:
+                session.run("UPDATE repair.Part SET Price += 1 WHERE PartId = %s", (second,))
+                session.run("COMMIT")
+            except sql.SqlError as error:
+                errors.append(error.number)
+
+    threads = [threading.Thread(target=take, args=pair) for pair in (parts, parts[::-1])]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert errors == [1205], "one of the two is given up, and only one"
+    found = incidents(toolbox, "deadlock", began, "repair.Part")
+    assert len(found) == 1
+    assert {found[0]["Program"], found[0]["OtherProgram"]} == {f"counter {part}" for part in parts}
+
+
+def test_a_forgotten_transaction_is_found_while_it_blocks_and_afterwards(
+    toolbox: sql.Session, parts: list[int]
+) -> None:
+    began = toolbox.value("SELECT SYSUTCDATETIME() AS now")
+    statement = f"UPDATE repair.Part SET Price = 11 WHERE PartId = {parts[0]}"
+
+    def wait_for_it() -> None:
+        with sql.connect(lab.LISTENER.name, "service", name="the one who waits") as session:
+            session.run(statement)
+
+    with sql.connect(lab.LISTENER.name, "service", name="the one who forgot") as forgetful:
+        forgetful.run("BEGIN TRANSACTION")
+        forgetful.run(statement)
+        waiting = threading.Thread(target=wait_for_it)
+        waiting.start()
+        time.sleep(1)
+
+        tree = toolbox.rows("SELECT * FROM perf.BlockingNow ORDER BY HeadId, Level")
+        assert [(row["Level"], row["Program"], row["State"]) for row in tree] == [
+            (0, "the one who forgot", "sleeping"),
+            (1, "the one who waits", "suspended"),
+        ]
+        assert tree[0]["OpenTransactions"] == 1
+        alert = toolbox.rows("SELECT Waiting, LongestS FROM mon.Blocking")[0]
+        assert alert["Waiting"] == 1
+        assert alert["LongestS"] >= 0.5
+        # The threshold is five seconds, and SQL Server looks every five.
+        blocked = incidents(toolbox, "blocked", began, statement)
+        forgetful.run("ROLLBACK")
+    waiting.join(timeout=30)
+
+    assert blocked[0]["Program"] == "the one who waits"
+    assert (blocked[0]["OtherProgram"], blocked[0]["OtherState"]) == ("the one who forgot", "sleeping")
+    slow = incidents(toolbox, "slow", began, statement)
+    assert slow[0]["WaitedMs"] > 5000
 
 
 def test_sql_servers_own_sessions_are_not_in_the_list(toolbox: sql.Session) -> None:
