@@ -1,0 +1,34 @@
+"""Starts what the timers and jobs otherwise do by themselves, for whoever does not want to wait for them."""
+
+from opslab import databases, lab, sql
+
+
+def back_up(kind: str, database: str) -> str:
+    """Makes a backup on the replica that is preferred for it, and returns that replica's name."""
+
+    def on(server: str) -> bool:
+        with sql.connect(server, databases.TOOLBOX, timeout_s=3600) as session:
+            if not session.value("SELECT CONVERT(int, sys.fn_hadr_backup_is_preferred_replica(%s))", (database,)):
+                return False
+            session.run("EXEC bak.BackupDatabases @Type = %s, @DatabaseName = %s", (kind, database))
+            return True
+
+    did = [server for server, done in databases.everywhere(on, lab.REPLICAS).items() if done]
+    return ", ".join(did)
+
+
+def back_up_everything() -> None:
+    """A full backup of every database on every server, for a lab that is new. After that the jobs do it."""
+
+    def on(server: str) -> None:
+        with sql.connect(server, databases.TOOLBOX, timeout_s=3600) as session:
+            session.run("EXEC bak.BackupDatabases @Type = 'FULL'")
+
+    databases.everywhere(on, lab.SERVERS)
+
+
+def too_old() -> list[str]:
+    """The kinds of backups whose newest one is older than bak.Policy allows, as the store itself says."""
+    query = "SELECT DatabaseName AS name, BackupType AS kind FROM mon.NewestBackup WHERE AgeS > AllowedS"
+    with sql.connect(lab.RECOVERY.name, databases.TOOLBOX) as session:
+        return [f"{row['name']} ({row['kind']})" for row in session.rows(query)]

@@ -25,6 +25,7 @@ uv run opslab status
 
 | What | Page |
 |---|---|
+| There is no fresh backup | [backup-too-old](backup-too-old.md) |
 
 ## It will hurt later
 
