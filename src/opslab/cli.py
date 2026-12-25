@@ -9,10 +9,12 @@ from collections.abc import Callable, Sequence
 from opslab import (
     __version__,
     cashiers,
+    cluster,
     console,
     dashboards,
     databases,
     explain,
+    group,
     history,
     lab,
     lifecycle,
@@ -32,6 +34,7 @@ from opslab import (
 )
 from opslab.errors import LabError
 
+REPLICAS = [replica.name for replica in lab.REPLICAS]
 # Only one of these at a time. All others can run beside them: cashiers sell while a drill breaks something.
 CHANGING = {
     "up", "start", "stop", "purge", "servers", "load", "drill", "case", "move", "patch", "replicate", "replace",
@@ -130,6 +133,17 @@ def _shell(arguments: argparse.Namespace) -> None:
         console.say(shell.on_server(arguments.server, arguments.command_line, timeout_s=600).rstrip())
 
 
+def _move(arguments: argparse.Namespace) -> None:
+    to = arguments.server or cluster.successor()
+    if to == group.primary():
+        console.step(f"{to} is the primary already")
+        return
+    seconds = cluster.move_primary(to)
+    console.step(f"{to} is the primary after {seconds:.0f} s")
+    group.wait_until_synchronized(lab.GROUP_DATABASES)
+    console.step("all three replicas have everything")
+
+
 def _replicate(_: argparse.Namespace) -> None:
     replication.start_over()
     console.step("replication has started again")
@@ -218,6 +232,8 @@ def _every_day(add: Add) -> None:
     command = add("shell", _shell, "run a command on a server as root, or open a shell there")
     command.add_argument("server", choices=[machine.name for machine in (*lab.SERVERS, lab.BIG)])
     command.add_argument("command_line", nargs="?", metavar="COMMAND")
+    command = add("move", _move, "make another server the primary")
+    command.add_argument("server", nargs="?", choices=REPLICAS, help="default: any that has everything")
     add("prune", _prune, "delete backups from the store that nobody needs any more")
 
 

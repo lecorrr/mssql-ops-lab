@@ -78,6 +78,29 @@ def remove(database: str) -> None:
         session.run(f"ALTER AVAILABILITY GROUP {lab.GROUP} REMOVE DATABASE [{database}]")
 
 
+def suspend(server: str) -> None:
+    """Tells the primary not to wait for this secondary any more, before the secondary goes away on purpose.
+
+    Otherwise it finds out by itself when nothing has come for SESSION_TIMEOUT, and for these ten seconds nobody can
+    commit anything.
+    """
+    with sql.connect(server) as session:
+        for name in _local_databases(session, suspended=False):
+            session.run(f"ALTER DATABASE [{name}] SET HADR SUSPEND")
+
+
+def resume(server: str) -> list[str]:
+    """A database that was suspended stays like that, also after a restart, until somebody says otherwise.
+
+    Returns their names. Whether they really go on shows only when they are synchronized again.
+    """
+    with sql.connect(server) as session:
+        names = _local_databases(session, suspended=True)
+        for name in names:
+            session.run(f"ALTER DATABASE [{name}] SET HADR RESUME")
+    return names
+
+
 def _local_databases(session: sql.Session, *, suspended: bool) -> list[str]:
     query = (
         "SELECT DB_NAME(database_id) AS name FROM sys.dm_hadr_database_replica_states"

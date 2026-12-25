@@ -7,9 +7,12 @@ it happened, and which test, alert or guard keeps it from coming back.
 | What | What it cost, or would have |
 |---|---|
 | [01 A changed timeout](01-a-changed-timeout.md) | 75 seconds without sales, for a setting that should have changed nothing |
+| [02 Ten seconds for a secondary](02-ten-seconds-for-a-secondary.md) | Every planned restart of a *secondary* stopped all sales |
 | [03 The silent two seconds](03-the-silent-two-seconds.md) | A restore without an error, and without the last confirmed sales |
 | [04 The forgotten publication](04-the-forgotten-publication.md) | A new server switched replication off for good, without an error |
 | [05 The log backup that was there and was not used](05-the-unused-log-backup.md) | After one restore the next one would have ended hours too early |
+| [06 The slow return](06-the-slow-return.md) | Three minutes with one replica less after every planned move |
+| [07 The second outage](07-the-second-outage.md) | A repaired server took the primary role back, and sales stopped again |
 | [08 The copy that could not be dropped](08-the-copy-that-could-not-be-dropped.md) | Restore drills that work until the day replication is set up, and half a copy that nobody would have noticed |
 | [09 The warehouse that would have skipped sales](09-the-skipped-sales.md) | Wrong reports after a restore, for ever, and no error |
 | [10 The false alarm about logins](10-the-false-alarm-about-logins.md) | An alert that everybody learns to ignore |
