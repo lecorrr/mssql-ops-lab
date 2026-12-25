@@ -8,3 +8,11 @@
   roles:
     - base
     - engine
+
+- name: Join the three replicas to a group that fails over by itself
+  hosts: replicas
+  become: true
+  gather_facts: false
+  vars_files: [../../secrets/lab.yml]
+  roles:
+    - cluster

@@ -1,0 +1,153 @@
+# Three replicas, a cluster that decides which one is the primary, and an address that follows it.
+- name: Install the agent that lets the cluster manage SQL Server
+  ansible.builtin.apt:
+    deb: "{{ package_dir }}/{{ locked.files | selectattr('name', 'eq', 'mssql-server-ha')
+      | selectattr('version', 'eq', locked.engine[engine_build]) | map(attribute='path') | first | basename }}"
+  when: "'mssql-server-ha' not in ansible_facts.packages"
+
+- name: Share the key that the servers know each other by
+  ansible.builtin.copy:
+    src: "{{ secrets_dir }}/cluster/authkey"
+    dest: /etc/corosync/authkey
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: true
+
+- name: Describe the cluster
+  ansible.builtin.template:
+    src: corosync.conf.j2
+    dest: /etc/corosync/corosync.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload the cluster's configuration
+
+- name: Give the agent its login
+  ansible.builtin.copy:
+    content: "cluster_agent\n{{ passwords.cluster_agent }}\n"
+    dest: /var/opt/mssql/secrets/passwd
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: true
+
+- name: Import the certificate that the replicas know each other by
+  ansible.builtin.include_role:
+    name: engine
+    tasks_from: certificate
+  vars:
+    engine_certificate_name: endpoint
+
+- name: Open the endpoint for the group's traffic
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-i', '/dev/stdin'] }}"
+    stdin: "{{ lookup('ansible.builtin.file', sql_dir ~ '/endpoint.sql') }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  register: cluster_endpoint
+  changed_when: "'changed:' in cluster_endpoint.stdout"
+
+- name: See which replicas belong to a group
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-h', '-1', '-Q', 'SET NOCOUNT ON; SELECT COUNT(*) FROM sys.availability_groups'] }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  register: cluster_group
+  changed_when: false
+
+- name: Create the group where the databases are, or on the first server
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-i', '/dev/stdin'] }}"
+    stdin: "{{ lookup('ansible.builtin.template', sql_dir ~ '/group.sql.j2') }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  when:
+    - inventory_hostname == cluster_group_starts_on
+    - groups['replicas'] | map('extract', hostvars, ['cluster_group', 'stdout']) | map('trim') | unique | list == ['0']
+  changed_when: true
+
+- name: Join the group and let the cluster's agent manage it
+  ansible.builtin.command:
+    argv: "{{ sqlcmd + [sql_login, '-i', '/dev/stdin'] }}"
+    stdin: "{{ lookup('ansible.builtin.file', sql_dir ~ '/join_group.sql') }}"
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+    GROUP_NAME: "{{ group_name }}"
+  register: cluster_join
+  changed_when: "'changed:' in cluster_join.stdout"
+
+# Not any earlier. A cluster that manages the group already looks at a new server at once, and if the agent's login or the
+# group is missing there, that is a failure to it, and for two minutes it does not count on the server.
+- name: Start the cluster now and at every boot
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: "{{ cluster_additions is changed }}"
+  loop: [corosync, pacemaker]
+  register: cluster_start
+
+- name: Wait until all three have found each other
+  ansible.builtin.command: crm_node --list
+  register: cluster_members
+  until: cluster_members.stdout_lines | select('search', ' member$') | length == groups['replicas'] | length
+  retries: 60
+  delay: 1
+  changed_when: false
+
+- name: Hand the group and its address over to the cluster
+  ansible.builtin.script:
+    cmd: cluster_resources.sh {{ group_name }} {{ listener.address }}
+  args:
+    executable: /bin/bash
+  run_once: true
+  register: cluster_resources
+  changed_when: "'changed:' in cluster_resources.stdout"
+
+# A server that comes to a running cluster asks for the settings at its start, when it has none yet. The others send them a
+# moment later, but it does not look again until one of them changes, and works with the defaults. This one changes nothing.
+- name: Let a new server read the cluster's settings
+  ansible.builtin.shell: crm_attribute --type crm_config --name last-lrm-refresh --update "$(date +%s)"
+  when: cluster_start is changed and cluster_resources is not changed
+  changed_when: true
+
+- name: Install the program that shows the cluster to Prometheus
+  ansible.builtin.copy:
+    src: "{{ package_dir }}/ha_cluster_exporter-amd64"
+    remote_src: true
+    dest: /usr/local/bin/ha_cluster_exporter
+    owner: root
+    group: root
+    mode: "0755"
+  register: cluster_exporter
+
+- name: Describe its service
+  ansible.builtin.copy:
+    src: ha-cluster-exporter.service
+    dest: /etc/systemd/system/ha-cluster-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: cluster_exporter_unit
+
+- name: Start it now and at every boot
+  ansible.builtin.systemd_service:
+    name: ha-cluster-exporter
+    enabled: true
+    state: "{{ 'restarted' if cluster_exporter is changed or cluster_exporter_unit is changed else 'started' }}"
+    daemon_reload: "{{ cluster_exporter_unit is changed }}"
+
+- name: Wait until the primary answers at the listener's address
+  ansible.builtin.command:
+    argv: >-
+      {{ (sqlcmd | map('replace', 'localhost', listener.name) | list)
+      + [sql_login, '-l', '3', '-h', '-1', '-Q', 'SET NOCOUNT ON; SELECT @@SERVERNAME'] }}
+  environment:
+    SQLCMDPASSWORD: "{{ sql_password }}"
+  run_once: true
+  register: cluster_listener
+  until: cluster_listener.rc == 0
+  retries: 60
+  delay: 1
+  changed_when: false

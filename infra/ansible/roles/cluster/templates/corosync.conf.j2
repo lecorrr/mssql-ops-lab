@@ -1,0 +1,29 @@
+# {{ ansible_managed }}
+totem {
+  version: 2
+  cluster_name: {{ cluster_name }}
+  transport: knet
+  token: {{ cluster_token_ms }}
+  crypto_cipher: aes256
+  crypto_hash: sha256
+}
+
+nodelist {
+{% for server in groups['replicas'] %}
+  node {
+    ring0_addr: {{ hostvars[server].ansible_host }}
+    name: {{ server }}
+    nodeid: {{ hostvars[server].node_id }}
+  }
+{% endfor %}
+}
+
+# Two of the three have to agree. A server that is alone stops being the primary.
+quorum {
+  provider: corosync_votequorum
+}
+
+logging {
+  to_logfile: no
+  to_syslog: yes
+}

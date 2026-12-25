@@ -1,0 +1,6 @@
+# How long a silent server is waited for before the others go on without it. Together with the time to agree on that
+# it makes about 5 seconds.
+cluster_token_ms: 3000
+cluster_name: trade
+# Where the group is created. Any server will do on the first day. After a disaster it is the one that has the data.
+cluster_group_starts_on: "{{ groups['replicas'][0] }}"

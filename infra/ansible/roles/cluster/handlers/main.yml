@@ -1,0 +1,5 @@
+# corosync takes a new token time without a restart. Everything else in the file only changes with the cluster's members.
+- name: Reload the cluster's configuration
+  ansible.builtin.command: corosync-cfgtool -R
+  run_once: true
+  changed_when: true

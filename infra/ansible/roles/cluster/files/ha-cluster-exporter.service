@@ -1,0 +1,16 @@
+# Managed by Ansible
+[Unit]
+Description=Show the state of the cluster to Prometheus
+After=corosync.service
+
+[Service]
+# It asks corosync and Pacemaker with their own tools, and corosync only answers root.
+ExecStart=/usr/local/bin/ha_cluster_exporter --web.listen-address=0.0.0.0:9664 --log.level=warn
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
