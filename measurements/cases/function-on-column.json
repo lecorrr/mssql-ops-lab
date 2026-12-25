@@ -1,0 +1,16 @@
+{
+  "case": "The sales of one day. Whoever takes the platform's 2000 years off each date first has no index any more",
+  "day": "2026-12-24",
+  "computer": "4 threads, 16 GiB of memory",
+  "costs": {
+    "the years are taken off every date in the table": {
+      "ms": 274.5,
+      "pages": 8436
+    },
+    "they are added once, to the date that is asked for": {
+      "ms": 1.9,
+      "pages": 55
+    }
+  },
+  "facts": {}
+}

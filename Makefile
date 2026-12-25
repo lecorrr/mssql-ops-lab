@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help up stop down start purge status verify sell drill load patch prune explain servers \
-	secrets packages generate lint test test-lab check
+.PHONY: help up stop down start purge status verify sell drill case load patch prune explain \
+	servers secrets packages generate lint test test-lab check
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and pytest plugins ahead of
 # the virtual environment's.
@@ -24,6 +24,7 @@ help:
 	@echo "verify     check what the lab promises; fails if a promise is not kept"
 	@echo "sell       let cashiers sell: make sell MINUTES=10 PER_SECOND=20"
 	@echo "drill      break something, repair it, measure: make drill NAME=power-cut TIMES=1, or without a name for the list"
+	@echo "case       a slow query, its repair, and both times: make case NAME=sniffing, or without a name for the list"
 	@echo "load       make a new history of sales: make load SCALE=tiny, small or year"
 	@echo "patch      update SQL Server on one server after the other: make patch TO=update, installed or same"
 	@echo "prune      delete backups that nobody needs any more"
@@ -56,6 +57,9 @@ sell:
 
 drill:
 	$(OPSLAB) drill $(NAME) --times $(TIMES)
+
+case:
+	$(OPSLAB) case $(NAME)
 
 load:
 	$(OPSLAB) load --scale $(SCALE) --replace

@@ -1,0 +1,19 @@
+{
+  "case": "How did one item sell? The register is sorted by time, so all of it is read",
+  "day": "2026-12-24",
+  "computer": "4 threads, 16 GiB of memory",
+  "costs": {
+    "without the index": {
+      "ms": 86.6,
+      "pages": 8436
+    },
+    "with it": {
+      "ms": 1.2,
+      "pages": 322
+    }
+  },
+  "facts": {
+    "making the index took": "1.2 s",
+    "it needs": "34 MB, and every sale has to be written into it too"
+  }
+}

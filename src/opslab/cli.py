@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 
 from opslab import (
     __version__,
+    cases,
     cashiers,
     cluster,
     console,
@@ -218,6 +219,20 @@ def _drill(arguments: argparse.Namespace) -> None:
         console.table(header, [(what, *(run.get(what, "") for run in runs)) for what in every])
 
 
+def _case(arguments: argparse.Namespace) -> None:
+    if arguments.name is None:
+        console.table(("case", "what it is about"), [(name, cases.title(name)) for name in cases.CASES])
+        return
+    for case in cases.run(list(cases.CASES) if arguments.name == "all" else [arguments.name]):
+        console.say(f"\n{case.name}: {case.title}")
+        rows = [
+            (what, f"{cost.ms:,.1f} ms", f"{cost.pages:,}" if cost.pages else "") for what, cost in case.costs.items()
+        ]
+        console.table(("", "time", "pages read"), rows)
+        for what, value in case.facts.items():
+            console.say(f"{what} {value}")
+
+
 def _patch(arguments: argparse.Namespace) -> None:
     patch.roll(install.build_in_use() if arguments.to == "same" else arguments.to)
 
@@ -283,6 +298,8 @@ def _to_try(add: Add) -> None:
     command = add("drill", _drill, "break something on purpose, repair it and measure; without a name: list the drills")
     command.add_argument("name", nargs="?", choices=[*drills.DRILLS, "all"])
     command.add_argument("--times", type=_times, default=1, metavar="N", help="one run alone can be a lucky one")
+    command = add("case", _case, "a slow query, its repair and both times; without a name: list the cases")
+    command.add_argument("name", nargs="?", choices=[*cases.CASES, "all"])
 
 
 def _every_day(add: Add) -> None:
