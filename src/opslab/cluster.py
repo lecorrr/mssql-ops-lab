@@ -1,7 +1,11 @@
 """What only the cluster may do. Whoever moves the primary with T-SQL is overruled by Pacemaker a moment later."""
 
 import re
+import shlex
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 
 from opslab import group, lab, shell, sql
 from opslab.errors import LabError
@@ -65,6 +69,59 @@ def write_everything_down(server: str) -> None:
     with sql.connect(server, timeout_s=600) as session:
         for database in {state.database for state in group.states(server) if state.database}:
             session.run(f"USE [{database}]; CHECKPOINT; USE master")
+
+
+@contextmanager
+def looking_away() -> Iterator[None]:
+    """The cluster goes on watching nothing until the end of the block: it restarts nothing and moves nothing."""
+    server = lab.REPLICAS[0].name
+    # What it has begun it also finishes in this mode, and that can be taking a replica offline.
+    wait_until_idle(server)
+    shell.on_server(server, "pcs property set maintenance-mode=true")
+    try:
+        yield
+        # It has to look at everything afresh before it takes over again. Three servers answer, and each answer has
+        # the health check's five seconds in it.
+        shell.on_server(server, "crm_resource --refresh --resource ag_cluster 2>/dev/null")
+        time.sleep(10)
+    finally:
+        shell.on_server(server, "pcs property set maintenance-mode=false")
+
+
+def change(*command: str) -> None:
+    """Changes a setting of the group's resource without anybody noticing.
+
+    Pacemaker restarts a resource whose settings change, and for the group that is an outage of more than a minute.
+    """
+    with looking_away():
+        shell.on_server(lab.REPLICAS[0].name, shlex.join(command))
+
+
+@dataclass(frozen=True)
+class LeftBehind:
+    maintenance: bool
+    constraints: tuple[str, ...]
+    standby: tuple[str, ...]
+
+
+def left_behind() -> LeftBehind:
+    """What a person may have forgotten: a cluster that only watches, a pinned primary, a server on leave."""
+    ask = (
+        "crm_attribute --name maintenance-mode --query --quiet --default false;"
+        " cibadmin --query --scope constraints; cibadmin --query --scope nodes"
+    )
+    refused = ""
+    for replica in lab.REPLICAS:
+        try:
+            answer = shell.on_server(replica.name, ask, timeout_s=20)
+        except LabError as error:
+            refused = str(error)
+            continue
+        pins = re.findall(r'id="(cli-[^"]+)"', answer)
+        nodes = re.findall(r'<node [^>]*uname="([^"]+)"[^/]*?>(.*?)</node>', answer, re.DOTALL)
+        away = [name for name, attributes in nodes if re.search(r'name="standby" value="(on|true)"', attributes)]
+        return LeftBehind(answer.split(maxsplit=1)[0] == "true", tuple(dict.fromkeys(pins)), tuple(away))
+    raise LabError(f"The cluster answers on no server: {refused}")
 
 
 def wait_for_primary(*names: str, timeout_s: float = 180) -> str:

@@ -3,6 +3,7 @@
 import pytest
 
 from opslab import cluster, group, lab, shell
+from opslab.errors import LabError
 
 
 @pytest.fixture
@@ -44,3 +45,42 @@ def test_a_move_waits_until_the_cluster_has_nothing_else_to_do_and_the_server_ha
         "sql2 answers",
         "pcs resource clear ag_cluster-clone",
     ]
+
+
+def test_a_server_that_the_cluster_would_not_take_yet_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A new server had everything, and for two more minutes the cluster would not have made it the primary."""
+    plans = [
+        "ag_cluster:2 promotion score on none: 0\nag_cluster:0 promotion score on sql3: 20",
+        "ag_cluster:2 promotion score on sql2: -INFINITY\nag_cluster:0 promotion score on sql3: 20",
+        "ag_cluster:2 promotion score on sql2: 10\nag_cluster:0 promotion score on sql3: 20",
+    ]
+    monkeypatch.setattr(shell, "on_server", lambda *_: plans.pop(0))
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    cluster.wait_until_it_counts_on("sql2")
+    assert plans == []
+
+
+def test_a_server_that_the_cluster_never_takes_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cluster, "READY_TIMEOUT_S", 0)
+    with pytest.raises(LabError, match="the cluster would still not make sql2 the primary"):
+        cluster.wait_until_it_counts_on("sql2")
+
+
+def test_the_cluster_finishes_what_it_has_begun_before_it_looks_away(done: list[str]) -> None:
+    """In maintenance mode it only begins nothing new. Once it still took a replica offline that was being filled."""
+    with cluster.looking_away():
+        done.append("the work")
+    assert done == [
+        "crm_resource --wait --timeout=120s",
+        "pcs property set maintenance-mode=true",
+        "the work",
+        "crm_resource --refresh --resource ag_cluster",
+        "10 s later",
+        "pcs property set maintenance-mode=false",
+    ]
+
+
+def test_the_cluster_looks_again_even_if_the_work_fails(done: list[str]) -> None:
+    with pytest.raises(ZeroDivisionError), cluster.looking_away():
+        raise ZeroDivisionError
+    assert done[-1] == "pcs property set maintenance-mode=false"

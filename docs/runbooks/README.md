@@ -1,0 +1,39 @@
+# Runbooks
+
+One page for every alert, and one for every planned job that can go wrong. Each begins with what the alert means and
+with the first step. The mail that an alert sends names its page.
+
+`opslab` is this repository's own program. Type `uv run opslab …` in the repository, or activate `.venv` once. Times are
+UTC everywhere: in the alerts, in SQL Server and on these pages.
+
+Commands that change the lab take turns. If one refuses because another is at work, wait for that one: two repairs at
+once are worse than none.
+
+**Always first:** one look at everything. It says who answers, who is the primary, how old the backups are and what else
+is alerting.
+
+```bash
+uv run opslab status
+```
+
+## Nobody can work
+
+| What | Page |
+|---|---|
+
+## Work was lost, or could be
+
+| What | Page |
+|---|---|
+
+## It will hurt later
+
+| What | Page |
+|---|---|
+| The cluster would not fail over, or to one server only | [primary-pinned](primary-pinned.md) |
+
+## Planned work
+
+| What | Page |
+|---|---|
+| Change a setting of the cluster | [change-the-cluster](change-the-cluster.md) |
