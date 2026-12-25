@@ -1,0 +1,87 @@
+"""Starts the servers and makes them known to Ansible."""
+
+import time
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+
+from opslab import console, lab, shell
+from opslab.errors import LabError
+
+# After a power cut nothing is in the disk cache, and then SQL Server has needed a minute before it answered. systemd
+# waits ten for it (wait-until-ready.sh), so whatever is wrong is known by then.
+BOOT_TIMEOUT_S = 660
+SLOW_AFTER_S = 45
+
+
+def wait_for_boot(server: str) -> None:
+    """'degraded' means that a unit failed, and a server should not be handed over like that. The load of the warehouse
+    does not count: it has an alert of its own, and a price list that was refused says nothing about the server.
+    """
+    deadline = time.monotonic() + BOOT_TIMEOUT_S
+    state = "no answer"
+    while time.monotonic() < deadline:
+        # The command itself fails while the server is still starting, and says so on its output.
+        state = shell.on_server(server, "systemctl is-system-running || true").strip()
+        if state == "running":
+            return
+        if state == "degraded":
+            failed = shell.on_server(server, "systemctl --failed --no-legend --plain || true").splitlines()
+            if {line.split()[0] for line in failed} <= {lab.WAREHOUSE_SERVICE}:
+                return
+            raise LabError(f"{server} started, but not all of it works:\n" + "\n".join(failed))
+        time.sleep(0.5)
+    raise LabError(f"{server} did not finish starting within {BOOT_TIMEOUT_S} s. It says: {state}")
+
+
+def enroll(server: str) -> str:
+    """Puts the lab's SSH key on a new server and returns the server's own key.
+
+    Both go through Docker, so the first SSH connection already knows whom it talks to.
+    """
+    public = (lab.SECRETS / "ssh" / "id_ed25519.pub").read_text(encoding="ascii")
+    shell.on_server(
+        server,
+        "install -m 0644 /dev/stdin /etc/ssh/authorized_keys/ansible",
+        stdin=public,
+    )
+    host_key = shell.on_server(server, "cat /etc/ssh/ssh_host_ed25519_key.pub").split()
+    return f"{lab.machine(server).address} {host_key[0]} {host_key[1]}"
+
+
+def _start_one(server: str) -> str:
+    wait_for_boot(server)
+    return enroll(server)
+
+
+def _finish_starting(names: list[str]) -> dict[str, str]:
+    """Waits for all of them at the same time and returns their keys."""
+    with ThreadPoolExecutor() as pool:
+        starting = {name: pool.submit(_start_one, name) for name in names}
+        if wait(starting.values(), timeout=SLOW_AFTER_S, return_when=FIRST_EXCEPTION).not_done:
+            console.step("still starting: SQL Server reads 1.3 GB on each server first, and the disk takes its time")
+        return {name: key.result() for name, key in starting.items()}
+
+
+def start(names: list[str], *, without_cluster: bool = False) -> None:
+    lab.PACKAGES.mkdir(exist_ok=True)  # They read it, and do not start without it.
+    shell.show(["docker", "compose", "up", "--detach", "--wait", "--quiet-pull", *names])
+    keys = _finish_starting(names)
+    known = lab.SECRETS / "ssh" / "known_hosts"
+    others = known.read_text(encoding="ascii").splitlines() if known.exists() else []
+    addresses = {lab.machine(name).address for name in names}
+    kept = [line for line in others if line.split(" ", 1)[0] not in addresses]
+    known.write_text("\n".join([*kept, *keys.values()]) + "\n", encoding="ascii")
+
+
+def exist() -> bool:
+    return bool(shell.compose("ps", "--all", "--quiet", *(server.name for server in lab.SERVERS)).strip())
+
+
+def destroy(names: list[str]) -> None:
+    """Throws servers away together with their disks. Those that are gone already are no problem."""
+    containers = shell.compose("ps", "--all", "--quiet", *names).split()
+    if not containers:
+        return
+    disks = '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}'
+    volumes = shell.run(["docker", "inspect", "--format", disks, *containers]).split()
+    shell.compose("rm", "--stop", "--force", *names)
+    shell.run(["docker", "volume", "rm", *volumes])
