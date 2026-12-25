@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 from opslab import (
     __version__,
     console,
+    history,
     packages,
     pruning,
     store,
@@ -35,6 +36,13 @@ def _secrets(arguments: argparse.Namespace) -> None:
     console.say("\n".join(f"made {item}" for item in made) or "secrets/ has everything")
     if made:
         console.say("Keep a copy of secrets/ on another disk. Without it the backups cannot be opened.")
+
+
+def _load(arguments: argparse.Namespace) -> None:
+    if arguments.replace:
+        console.say("This deletes the trade system's database with every sale in it, and makes a new history.")
+        console.confirm("Type yes to go on: ", "yes")
+    history.load(history.SCALES[arguments.scale], replace=arguments.replace)
 
 
 def _prune(_: argparse.Namespace) -> None:
@@ -67,7 +75,17 @@ def _every_day(add: Add) -> None:
 
 
 def _to_build(add: Add) -> None:
+    command = add("load", _load, "make the trade system's database with a history of sales")
+    _add_scale(command)
+    command.add_argument("--replace", action="store_true", help="drop the one that is there first")
     add("packages", _packages, "download Microsoft's packages and check their checksums")
+    command = add("secrets", _secrets, "make the passwords, keys and certificates that are missing")
+    command.add_argument("--renew", action="store_true", help="also new certificates for the servers and the store")
+
+
+def _add_scale(command: argparse.ArgumentParser) -> None:
+    sizes = "; ".join(f"{name}: {scale.text}" for name, scale in history.SCALES.items())
+    command.add_argument("--scale", choices=history.SCALES, default="small", help=sizes)
 
 
 def changes_the_lab(parsed: argparse.Namespace) -> bool:
