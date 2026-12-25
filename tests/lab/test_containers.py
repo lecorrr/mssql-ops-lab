@@ -7,7 +7,7 @@ from collections import Counter
 
 import pytest
 
-from opslab import clocks, lab, shell
+from opslab import clocks, lab, room, shell
 
 # Whoever has taken over a server can knock at all of these. One more is one more thing to think about.
 REPLICA = {22, 1433, 1434, 5022, 9664}
@@ -41,6 +41,13 @@ def test_nobody_leaves_dead_processes_behind() -> None:
         dead.update(f"{process} in {name}" for process, state in processes if state == "Z")
     # One or two may be there for the moment between their end and the question.
     assert {what: times for what, times in dead.items() if times > 5} == {}
+
+
+def test_the_lab_is_one_line_for_whoever_needs_its_memory() -> None:
+    """The next lab that has no room says what to stop, and four servers with all their programs are one thing."""
+    users = {user.name: user.bytes for user in room.biggest_users(room.processes(), room.docker_projects(), count=99)}
+    assert users["mssql-ops-lab (Docker)"] > room.GIB
+    assert "sqlservr" not in users
 
 
 def test_every_open_port_is_one_that_we_know() -> None:

@@ -9,6 +9,8 @@ import math
 import os
 import re
 import shutil
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,10 +23,24 @@ SPARE = (1 if os.environ.get("CI") else 2) * GIB
 DOCKER_MAJOR = 28
 # For a lab that has its files already. Its logs and backups go on growing.
 GOES_ON_GIB = 2
+# Where Docker and Podman put the processes of a container. Podman does it below the unit of systemd that started it.
+CONTAINER = re.compile(
+    r"/(?:(?P<unit>[^/]+\.service)/)?(?P<maker>docker|libpod)(?:-payload)?[/-](?P<number>[0-9a-f]{64})"
+)
 
 
 @dataclass(frozen=True)
 class Process:
+    name: str
+    control_group: str
+    own_bytes: int
+    shared_bytes: int
+
+
+@dataclass(frozen=True)
+class User:
+    """Something that can be closed or stopped, with all its processes."""
+
     name: str
     bytes: int
 
@@ -55,9 +71,45 @@ def computer() -> str:
     return f"{os.cpu_count()} threads, {memory:.0f} GiB of memory"
 
 
-def biggest_processes(count: int = 8) -> list[Process]:
-    lines = shell.run(["ps", "-eo", "rss=,comm=", "--sort=-rss"]).splitlines()[:count]
-    return [Process(line.split(None, 1)[1], int(line.split(None, 1)[0]) * 1024) for line in lines]
+def processes(folder: Path = Path("/proc")) -> Iterator[Process]:
+    for process in folder.glob("[0-9]*"):
+        try:
+            status = (process / "status").read_text(encoding="utf-8", errors="replace")
+            control_group = (process / "cgroup").read_text(encoding="utf-8")
+        except OSError:
+            continue  # It has ended in the meantime, or this computer shows nobody the processes of others.
+        own, shared = (re.search(rf"^{field}:\s+(\d+) kB$", status, re.MULTILINE) for field in ("RssAnon", "RssShmem"))
+        if own and shared:  # Linux itself has processes too, and they have no memory of their own.
+            name = status.splitlines()[0].removeprefix("Name:").strip()
+            yield Process(name, control_group, int(own[1]) * 1024, int(shared[1]) * 1024)
+
+
+def biggest_users(everything: Iterable[Process], projects: Mapping[str, str], count: int = 8) -> list[User]:
+    """A database with a hundred small processes is one thing to stop, and so is a browser.
+
+    What the processes of one thing share counts once, because each of them shows all of it. `projects` has the name of
+    each container that Docker runs.
+    """
+    own: Counter[str] = Counter()
+    shared: Counter[str] = Counter()
+    for process in everything:
+        name = process.name
+        if found := CONTAINER.search(process.control_group):
+            number = found["number"]
+            if found["maker"] == "docker":
+                name = f"{projects.get(number, number[:12])} (Docker)"
+            else:
+                name = f"{found['unit'] or number[:12]} (Podman)"
+        own[name] += process.own_bytes
+        shared[name] = max(shared[name], process.shared_bytes)
+    return [User(name, size) for name, size in (own + shared).most_common(count)]
+
+
+def docker_projects() -> dict[str, str]:
+    """Each running container's number, with its Compose project, or its own name if it has none."""
+    name = '{{or (.Label "com.docker.compose.project") .Names}}'
+    lines = shell.run(["docker", "ps", "--no-trunc", "--format", f"{{{{.ID}}}} {name}"]).splitlines()
+    return dict(line.split(maxsplit=1) for line in lines)
 
 
 def limits() -> dict[str, int]:
@@ -134,6 +186,7 @@ def check(needed_gib: float) -> int:
     needed = sum(limit for name, limit in limits().items() if name not in up)
     problem = shortage(available_memory(), needed)
     if problem:
-        users = "\n".join(f"  {process.bytes / GIB:5.1f} GiB  {process.name}" for process in biggest_processes())
-        raise LabError(f"{problem}\nThe biggest programs now:\n{users}")
+        users = biggest_users(processes(), docker_projects())
+        table = "\n".join(f"  {user.bytes / GIB:5.1f} GiB  {user.name}" for user in users)
+        raise LabError(f"{problem}\nWhat uses the most now:\n{table}")
     return needed

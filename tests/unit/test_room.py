@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from opslab import lab, room
+from opslab import lab, room, shell
 from opslab.errors import LabError
 
 MEMINFO = """\
@@ -53,6 +53,63 @@ def test_whoever_closes_what_is_missing_has_room() -> None:
     assert problem is not None
     assert f"there are {(needed + room.SPARE) / room.GIB - 0.1:.1f} GiB" in problem
     assert "uses 0.1 GiB" in problem
+
+
+def _start(folder: Path, name: str, control_group: str, own_mib: int, shared_mib: int) -> None:
+    """A process, as Linux shows it in /proc."""
+    process = folder / str(len(list(folder.iterdir())) + 1)
+    process.mkdir()
+    memory = f"RssAnon:\t{own_mib * 1024:8} kB\nRssFile:\t    1792 kB\nRssShmem:\t{shared_mib * 1024:8} kB\n"
+    (process / "status").write_text(f"Name:\t{name}\nState:\tS (sleeping)\n{memory}", encoding="utf-8")
+    (process / "cgroup").write_text(f"0::{control_group}\n", encoding="utf-8")
+
+
+def test_what_is_stopped_together_is_one_line(tmp_path: Path) -> None:
+    """Three lines were one browser and two were one database, and nothing said that it was another lab."""
+    first, second, third, fourth = ("1" * 64, "2" * 64, "3" * 64, "4" * 64)
+    desktop = "/user.slice/user-1000.slice/user@1000.service"
+    for shared_mib in (300, 900, 50):  # each shows the part of the shared memory that it has touched
+        _start(tmp_path, "ora_m000", f"{desktop}/app.slice/oracle.service/libpod-payload-{first}", 40, shared_mib)
+    _start(tmp_path, "conmon", f"{desktop}/app.slice/oracle.service/runtime", 1, 0)
+    _start(tmp_path, "java", f"/system.slice/docker-{second}.scope", 500, 0)
+    _start(tmp_path, "java", f"/system.slice/docker-{third}.scope/init.scope", 400, 0)
+    _start(tmp_path, "java", f"{desktop}/user.slice/libpod-{fourth}.scope/container", 300, 0)
+    _start(tmp_path, "sqlservr", f"/docker/{fourth}", 200, 0)
+    for _ in range(2):
+        _start(tmp_path, "brave", f"{desktop}/app.slice/app-brave.scope", 40, 20)
+    (tmp_path / "90").mkdir()  # it has ended in the meantime
+    (tmp_path / "kworker").mkdir()
+
+    found = room.biggest_users(room.processes(tmp_path), {second: "shop", third: "shop"}, count=5)
+    assert [(user.name, user.bytes / 2**20) for user in found] == [
+        ("oracle.service (Podman)", 3 * 40 + 900),
+        ("shop (Docker)", 900),
+        (f"{fourth[:12]} (Podman)", 300),
+        (f"{fourth[:12]} (Docker)", 200),
+        ("brave", 2 * 40 + 20),
+    ]
+
+
+def test_a_process_of_linux_itself_uses_nothing(tmp_path: Path) -> None:
+    (tmp_path / "2").mkdir()
+    (tmp_path / "2" / "status").write_text("Name:\tkthreadd\nState:\tS (sleeping)\n", encoding="utf-8")
+    (tmp_path / "2" / "cgroup").write_text("0::/\n", encoding="utf-8")
+    assert list(room.processes(tmp_path)) == []
+
+
+def test_a_refusal_names_what_could_be_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    number = "5" * 64
+    monkeypatch.setattr(room, "check_docker", lambda: None)
+    monkeypatch.setattr(room, "running", lambda: {"sql1"})
+    monkeypatch.setattr(room, "limits", lambda: {"sql1": 8 * room.GIB, "sql2": 4 * room.GIB})
+    monkeypatch.setattr(room, "available_memory", lambda: 4 * room.GIB)
+    monkeypatch.setattr(shell, "run", lambda _: f"{number} another-lab\n")
+    database = room.Process("sqlservr", f"0::/docker/{number}", 3 * room.GIB, 0)
+    browser = room.Process("brave", "0::/user.slice", room.GIB, 0)
+    monkeypatch.setattr(room, "processes", lambda: [browser, database])
+    with pytest.raises(LabError, match=r"may take up to 4\.0 GiB") as refused:
+        room.check(needed_gib=0)
+    assert str(refused.value).endswith("now:\n    3.0 GiB  another-lab (Docker)\n    1.0 GiB  brave")
 
 
 def test_the_networks_of_this_computer() -> None:

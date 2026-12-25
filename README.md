@@ -107,7 +107,8 @@ building the lab accepts Microsoft's licence terms for it.
 
 ## It takes memory, and gives it back
 
-Every container has a hard limit, and `make up` refuses to start if the computer itself would keep less than 2 GiB.
+Every container has a hard limit, and `make up` refuses to start if the computer itself would keep less than 2 GiB. Then
+it says what uses the most. A Compose project or a unit of Podman is one line there, because that is what one stops.
 Nothing starts together with the computer, and no port is open to the network.
 
 | | |
