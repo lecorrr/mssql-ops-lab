@@ -69,3 +69,32 @@ mypy_path = "src"
 addopts = ["--strict-markers", "--strict-config", "-ra"]
 testpaths = ["tests"]
 filterwarnings = ["error"]
+
+# `make mutants` changes these modules in hundreds of small ways, and the tests have to notice. They are the ones that
+# decide something. The others pass it on to a server, and tests/lab looks at what comes of it there.
+[tool.mutmut]
+mutants_dir = ".mutants"
+source_paths = ["src"]
+only_mutate = [
+    "src/opslab/cashiers.py",
+    "src/opslab/cluster.py",
+    "src/opslab/group.py",
+    "src/opslab/measurements.py",
+    "src/opslab/onec.py",
+    "src/opslab/packages.py",
+    "src/opslab/patch.py",
+    "src/opslab/promises.py",
+    "src/opslab/pruning.py",
+    "src/opslab/rebuild.py",
+    "src/opslab/room.py",
+    "src/opslab/status.py",
+    "src/opslab/story.py",
+    "src/opslab/up.py",
+]
+mutate_only_covered_lines = true
+# What the tests read besides the program.
+also_copy = [
+    ".github", "ARCHITECTURE.md", "CHANGELOG.md", "Makefile", "README.md", "README.uk.md", "compose.yaml", "db", "docs",
+    "infra", "measurements", "monitoring", "ssis",
+]
+pytest_add_cli_args_test_selection = ["tests/unit"]
