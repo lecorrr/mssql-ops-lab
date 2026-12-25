@@ -26,6 +26,7 @@ uv run opslab status
 | What | Page |
 |---|---|
 | Somebody changed or deleted the wrong rows | [undo-a-mistake](undo-a-mistake.md) |
+| A page on a disk is damaged | [damaged-page](damaged-page.md) |
 | There is no fresh backup | [backup-too-old](backup-too-old.md) |
 | A log backup is missing | [backup-chain-broken](backup-chain-broken.md) |
 | A test restore did not work | [restore-drill-failed](restore-drill-failed.md) |
