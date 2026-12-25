@@ -1,0 +1,67 @@
+"""Scripts are cut into batches the way sqlcmd does it, and an error keeps the number that SQL Server gave it."""
+
+import pymssql
+import pytest
+from pymssql import _mssql
+
+from opslab import sql, vault
+from opslab.errors import LabError
+
+
+def test_batches_end_where_a_line_says_go() -> None:
+    text = "SELECT 1\nGO\n  go  \nSELECT 'GO' -- GO is not alone here\n\nGO\n"
+    assert [batch.strip() for batch in sql.batches(text, {})] == ["SELECT 1", "SELECT 'GO' -- GO is not alone here"]
+
+
+def test_a_variable_gets_its_value_everywhere() -> None:
+    assert sql.batches("SELECT $(A), '$(A)', $(B)", {"A": "1", "B": "$(A)"}) == ["SELECT 1, '1', $(A)"]
+
+
+def test_a_variable_without_a_value_is_refused() -> None:
+    with pytest.raises(LabError, match="The script needs a value for: DAYS, SHOPS"):
+        sql.batches("SELECT $(SHOPS), $(ITEMS), $(DAYS)", {"ITEMS": "1"})
+
+
+@pytest.mark.parametrize(
+    ("raised", "number", "text"),
+    [
+        # As pymssql raises them: a statement that fails, a login that fails, and a server that is not there.
+        (
+            (547, b"The INSERT statement conflicted.DB-Lib error message 20018, severity 16:\nGeneral\n"),
+            547,
+            "The INSERT statement conflicted.",
+        ),
+        (
+            ((18456, b"Login failed for user 'x'.DB-Lib error message 20002, severity 9:\n"),),
+            18456,
+            "Login failed for user 'x'.",
+        ),
+        (
+            (20009, b"DB-Lib error message 20009, severity 9:\nUnable to connect: server is unavailable\n"),
+            20009,
+            "Unable to connect: server is unavailable",
+        ),
+        (("The connection failed for an unknown reason.",), 0, "The connection failed for an unknown reason."),
+    ],
+)
+def test_an_error_keeps_its_number_and_loses_the_drivers_words(
+    raised: tuple[object, ...], number: int, text: str
+) -> None:
+    error = sql._translate(Exception(*raised))
+    assert (error.number, error.text) == (number, text)
+
+
+def test_a_connection_that_dies_at_the_end_of_the_login_is_an_error_like_any_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The driver has another kind of error there. In a failover, a cashier who met it would have stopped working."""
+
+    def dies(**_: object) -> None:
+        text = b"DB-Lib error message 20017, severity 9:\nUnexpected EOF from the server\n"
+        raise _mssql.MSSQLDatabaseException((20017, text))
+
+    monkeypatch.setattr(pymssql, "connect", dies)
+    monkeypatch.setattr(vault, "password", lambda _: "not needed")
+    with pytest.raises(sql.SqlError, match="Unexpected EOF from the server") as error, sql.connect("sql1"):
+        pytest.fail("there is no connection")
+    assert error.value.number == 20017
