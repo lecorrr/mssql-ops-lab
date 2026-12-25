@@ -1,5 +1,7 @@
 """The availability group as an application sees it."""
 
+import re
+
 import pytest
 
 from opslab import group, lab, shell, sql
@@ -13,6 +15,17 @@ def test_the_listener_leads_to_the_primary() -> None:
 def test_two_servers_have_every_commit() -> None:
     """With one required secondary a commit waits for a second server, so one of them can burn down."""
     assert group.secondaries_needed() == 1
+
+
+def test_the_cluster_has_one_check_for_each_role_and_a_secondary_has_it_often() -> None:
+    """Every step of a failover waits for a check that is running, so a second one for the same role is in the way.
+
+    And after a failover only its next check brings the other secondary back. Until then nobody can commit.
+    """
+    answer = shell.on_server(group.primary(), "cibadmin --query --xpath \"//primitive[@id='ag_cluster']/operations\"")
+    checks = [dict(re.findall(r'(\w+)="([^"]*)"', each)) for each in re.findall(r"<op [^>]+>", answer)]
+    intervals = [(check["role"], check["interval"]) for check in checks if check["name"] == "monitor"]
+    assert sorted(intervals) == [("Master", "10s"), ("Slave", "11s")]
 
 
 @pytest.mark.parametrize(
