@@ -236,3 +236,61 @@ groups:
         annotations:
           summary: "Queries on {{ $labels.server }} wait for memory before they can begin"
           runbook: slow
+
+  - name: tasks
+    rules:
+      # Two ways to notice a job, because a job that is switched off never fails.
+      - alert: JobOverdue
+        expr: mssql_job_since_success_seconds > on (server, agent_job) mssql_job_allowed_seconds
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "'{{ $labels.agent_job }}' on {{ $labels.server }} last succeeded {{ $value | humanizeDuration }} ago"
+          runbook: job-failed
+
+      - alert: WarehouseLoadOverdue
+        expr: mssql_package_since_success_seconds > on (server, package) mssql_package_allowed_seconds
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "The package {{ $labels.package }} last succeeded {{ $value | humanizeDuration }} ago"
+          runbook: warehouse-load
+
+      - alert: PriceListRefused
+        expr: mssql_package_last_failed{package="SupplierPrices"} == 1
+        labels: { severity: warning }
+        annotations:
+          summary: A supplier's price list was refused
+          runbook: warehouse-load
+
+      - alert: WebsiteBehind
+        expr: mssql_website_delay_seconds > 300 or absent(mssql_website_delay_seconds)
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: The website shows old states of repair orders
+          runbook: replication-behind
+
+      - alert: SettingsChanged
+        expr: mssql_settings_different > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} settings on {{ $labels.server }} are not as they should be"
+          runbook: settings-changed
+
+      - alert: CertificateExpires
+        expr: mssql_certificate_days_left < 60
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.certificate }} on {{ $labels.server }} expires in {{ $value }} days"
+          runbook: certificate-expires
+
+      # When this is true the alerts above cannot fire.
+      - alert: MonitoringBlind
+        expr: up{job="sql_exporter"} == 0 or absent(up{job="sqlserver"})
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: The exporter does not answer, so nobody watches the servers
+          runbook: monitoring-blind

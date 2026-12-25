@@ -332,6 +332,48 @@ CASES = [
         {'mssql_waiting_for_memory{server="sql1"}': "2"},
         {"NoMemoryForQueries": {**WARNING, "server": "sql1"}},
     ),
+    Case(
+        "a job was switched off",
+        "6m",
+        {'mssql_job_since_success_seconds{agent_job="dba - statistics",server="sql2"}': "100000"},
+        {"JobOverdue": {**WARNING, "agent_job": "dba - statistics", "server": "sql2"}},
+    ),
+    Case(
+        "the warehouse is not loaded",
+        "6m",
+        {'mssql_package_since_success_seconds{package="Sales",server="sql4"}': "1300"},
+        {"WarehouseLoadOverdue": {**WARNING, "package": "Sales", "server": "sql4"}},
+    ),
+    Case(
+        "a price list was refused",
+        "1m",
+        {'mssql_package_last_failed{package="SupplierPrices",server="sql4"}': "1"},
+        {"PriceListRefused": {**WARNING, "package": "SupplierPrices", "server": "sql4"}},
+    ),
+    Case(
+        "replication stands still",
+        "20m",
+        {'mssql_website_delay_seconds{server="sql4"}': "0+15x1000"},
+        {"WebsiteBehind": {**WARNING, "server": "sql4"}},
+    ),
+    Case(
+        "a setting was changed by hand",
+        "20m",
+        {'mssql_settings_different{server="sql3"}': "2"},
+        {"SettingsChanged": {**WARNING, "server": "sql3"}},
+    ),
+    Case(
+        "a certificate expires",
+        "1m",
+        {'mssql_certificate_days_left{certificate="backup_certificate",server="sql1"}': "30"},
+        {"CertificateExpires": {**WARNING, "certificate": "backup_certificate", "server": "sql1"}},
+    ),
+    Case(
+        "the exporter does not answer",
+        "3m",
+        {'up{job="sql_exporter"}': "0"},
+        {"MonitoringBlind": {**CRITICAL, "job": "sql_exporter"}},
+    ),
 ]
 
 
