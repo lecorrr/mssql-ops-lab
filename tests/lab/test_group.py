@@ -54,3 +54,10 @@ def test_the_cluster_asks_the_servers_only_once_before_a_promotion() -> None:
         f" cibadmin --query --scope status | grep --count {number} || true; attrd_updater --name {number} --delete",
     )
     assert in_the_configuration.strip() == "0"
+
+
+@pytest.mark.parametrize("server", [replica.name for replica in lab.REPLICAS])
+def test_the_cluster_starts_after_sql_server(server: str) -> None:
+    """It kills a SQL Server that does not answer, and after a power cut that was one on its way up."""
+    order = shell.on_server(server, "systemctl show --property After --value pacemaker.service")
+    assert "mssql-server.service" in order.split()

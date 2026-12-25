@@ -38,7 +38,7 @@
     owner: root
     group: root
     mode: "0644"
-  loop: [private-number.conf]
+  loop: [after-sql-server.conf, private-number.conf]
   register: cluster_additions
 
 - name: Give the agent its login
