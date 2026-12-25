@@ -30,3 +30,65 @@ jobs:
       - run: uv sync --locked
       - run: make lint
       - run: make test
+
+  lab:
+    needs: check
+    # The lab takes 13 GB of memory. A public repository gets runners with 16, and a private one only with 8.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Make room on the runner's disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      # Before the lab: it has to work on a computer that has never had one.
+      - name: Measure a large database, in small
+        run: make big GB=1
+      - name: Build the lab from nothing
+        run: |
+          make up SCALE=tiny
+          make verify
+      - name: Tests against the lab
+        run: make test-lab
+      - name: Pull the plug of the primary
+        run: make drill NAME=power-cut
+      - name: Cut the primary off from the others
+        run: make drill NAME=cut-off
+      - name: Undo an UPDATE without a WHERE
+        run: make drill NAME=bad-update
+      - name: Damage a page on the disk
+        run: make drill NAME=damaged-page
+      - name: Take the power from everything at once
+        run: make drill NAME=blackout
+      - name: Lose all three servers with their disks
+        run: |
+          make drill NAME=all-lost
+          make verify
+      - name: Stop and start, as at the end of a day
+        run: |
+          make stop
+          make start
+          make verify
+      - name: What the servers say
+        if: failure()
+        run: |
+          make status || true
+          for server in sql1 sql2 sql3 sql4; do
+            echo "::group::$server"
+            docker compose exec -T "$server" journalctl --no-pager --lines 200 || true
+            echo "::endgroup::"
+          done
+      - name: Remove it, and look whether anything is left
+        run: |
+          uv run --locked opslab purge --yes
+          ours=label=com.docker.compose.project=mssql-ops-lab
+          test -z "$(docker container ls --all --quiet --filter "$ours")"
+          test -z "$(docker volume ls --quiet --filter "$ours")"
+          test -z "$(docker network ls --quiet --filter "$ours")"
