@@ -1,0 +1,93 @@
+# The lab's machines. Four servers without SQL Server on them (Ansible puts it there), a store for the
+# backups and the monitoring. Everything has a hard memory limit, nothing starts by itself with the
+# computer, and no port is published: this computer reaches the machines by their own addresses.
+name: mssql-ops-lab
+
+x-logging: &logging
+  driver: local
+  options: { max-size: 10m, max-file: "3" }
+
+x-server: &server
+  build: infra/server
+  image: mssql-ops-lab/server
+  # Otherwise Compose asks Docker Hub for this name before it builds the image, and takes whatever a stranger put there.
+  pull_policy: never
+  restart: "no"
+  # systemd needs its own part of the cgroup tree to be writable. This takes Docker 28, and it is much less
+  # than a privileged container, which is what most systemd images ask for.
+  security_opt: ["writable-cgroups=true"]
+  # An address that moves between the nodes, real-time priority for the cluster's heartbeat, locked memory.
+  cap_add: [NET_ADMIN, SYS_NICE, IPC_LOCK]
+  tmpfs: [/run, /run/lock]
+  # What a DNS server would answer. The last but one is the listener: it belongs to whichever replica is the primary.
+  extra_hosts: &names
+    sql1: "${LAB_NET:-10.77.0}.11"
+    sql2: "${LAB_NET:-10.77.0}.12"
+    sql3: "${LAB_NET:-10.77.0}.13"
+    sql4: "${LAB_NET:-10.77.0}.14"
+    trade-ag: "${LAB_NET:-10.77.0}.20"
+    s3: "${LAB_NET:-10.77.0}.30"
+  # Pacemaker hands the primary role over before the server goes down.
+  stop_grace_period: 90s
+  logging: *logging
+
+# A fresh clone does not have this folder. If Docker made it, it would belong to root, and nobody else could download
+# anything into it. So Docker has to refuse.
+x-packages: &packages
+  type: bind
+  source: ./packages
+  target: /srv/packages
+  read_only: true
+  bind: { create_host_path: false }
+
+services:
+  sql1:
+    <<: *server
+    hostname: sql1
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.11" } }
+    volumes: ["sql1-system:/var/opt/mssql", "sql1-data:/sql", *packages]
+
+  sql2:
+    <<: *server
+    hostname: sql2
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.12" } }
+    volumes: ["sql2-system:/var/opt/mssql", "sql2-data:/sql", *packages]
+
+  sql3:
+    <<: *server
+    hostname: sql3
+    mem_limit: 2560m
+    memswap_limit: 2560m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.13" } }
+    volumes: ["sql3-system:/var/opt/mssql", "sql3-data:/sql", *packages]
+
+  # Not in the cluster: reports, the warehouse and its packages, the delayed copy and the restore drills.
+  # Integration Services needs half a gigabyte beside the engine.
+  sql4:
+    <<: *server
+    hostname: sql4
+    mem_limit: 3g
+    memswap_limit: 3g
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.14" } }
+    volumes: ["sql4-system:/var/opt/mssql", "sql4-data:/sql", *packages]
+
+networks:
+  # Internal: the servers cannot reach the internet, and nothing outside this computer can reach them.
+  servers:
+    internal: true
+    driver_opts: { com.docker.network.bridge.name: mssqlops0 }
+    ipam: { config: [{ subnet: "${LAB_NET:-10.77.0}.0/24" }] }
+
+volumes:
+  sql1-system:
+  sql1-data:
+  sql2-system:
+  sql2-data:
+  sql3-system:
+  sql3-data:
+  sql4-system:
+  sql4-data:

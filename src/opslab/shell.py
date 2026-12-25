@@ -46,3 +46,12 @@ def show(command: Sequence[str], *, env: Mapping[str, str] | None = None, cwd: P
     result = subprocess.run(command, env=env, cwd=cwd, check=False)
     if result.returncode != 0:
         raise LabError(f"Exit code {result.returncode} from: {' '.join(command)}")
+
+
+def compose(*arguments: str, stdin: str | None = None, timeout_s: float = 120) -> str:
+    return run(["docker", "compose", *arguments], stdin=stdin, timeout_s=timeout_s)
+
+
+def on_server(server: str, script: str, *, stdin: str | None = None, timeout_s: float = 60) -> str:
+    """Runs a root shell on a server. For drills and for the first contact; everything regular goes through Ansible."""
+    return compose("exec", "-T", server, "bash", "-ec", script, stdin=stdin, timeout_s=timeout_s)

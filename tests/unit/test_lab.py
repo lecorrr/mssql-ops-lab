@@ -3,9 +3,23 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
 from opslab import lab, shell
 from opslab.errors import LabError
+
+COMPOSE = yaml.safe_load((lab.ROOT / "compose.yaml").read_text(encoding="utf-8"))
+
+
+def test_every_service_has_a_memory_limit_and_none_starts_with_the_computer() -> None:
+    """A desktop that runs out of memory freezes, and after a power cut nobody has asked for the lab."""
+    for name, service in COMPOSE["services"].items():
+        assert service["mem_limit"] == service["memswap_limit"], name
+        assert service["restart"] in ("no", "on-failure"), name
+
+
+def test_no_port_is_published() -> None:
+    assert [name for name, service in COMPOSE["services"].items() if "ports" in service] == []
 
 
 def test_the_network_follows_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
