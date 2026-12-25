@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := help
-.PHONY: help up sell load prune explain servers secrets packages generate lint test test-lab check
+.PHONY: help up stop down start purge sell load prune explain servers secrets packages generate \
+	lint test test-lab check
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and pytest plugins ahead of
 # the virtual environment's.
@@ -13,6 +14,10 @@ OPSLAB := uv run --locked opslab
 
 help:
 	@echo "up         build the whole lab, or bring it up to date: make up SCALE=tiny, small or year"
+	@echo "stop       stop everything, which gives the memory back; the databases stay (also: make down)"
+	@echo "start      start a lab that was stopped"
+	@echo "purge      delete the lab: containers, databases, backups, images, packages and secrets"
+	@echo ""
 	@echo "sell       let cashiers sell: make sell MINUTES=10 PER_SECOND=20"
 	@echo "load       make a new history of sales: make load SCALE=tiny, small or year"
 	@echo "prune      delete backups that nobody needs any more"
@@ -30,8 +35,15 @@ help:
 up:
 	$(OPSLAB) up --scale $(SCALE)
 
-prune servers secrets packages:
+stop start prune servers secrets packages:
 	$(OPSLAB) $@
+
+down: stop
+
+purge:
+	$(OPSLAB) purge
+	rm -rf .venv .mypy_cache .ruff_cache .pytest_cache .ansible .mutants
+	find . -name __pycache__ -type d -prune -exec rm -rf {} +
 
 sell:
 	$(OPSLAB) sell --minutes $(MINUTES) --per-second $(PER_SECOND)

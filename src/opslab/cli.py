@@ -14,9 +14,11 @@ from opslab import (
     explain,
     history,
     lab,
+    lifecycle,
     packages,
     pruning,
     replication,
+    room,
     shell,
     sql,
     ssis,
@@ -54,6 +56,30 @@ def _secrets(arguments: argparse.Namespace) -> None:
 
 def _servers(_: argparse.Namespace) -> None:
     up.servers_only()
+
+
+def _start(_: argparse.Namespace) -> None:
+    lifecycle.start()
+
+
+def _stop(_: argparse.Namespace) -> None:
+    freed = lifecycle.stop()
+    console.say(
+        f"Everything has stopped, and {freed.memory / room.GIB:.1f} GiB of memory are free again. The disks stay."
+    )
+
+
+def _purge(arguments: argparse.Namespace) -> None:
+    if not arguments.yes:
+        console.say("This deletes the servers with their databases, all backups, the images, packages/ and secrets/.")
+        console.confirm("Type yes to go on: ", "yes")
+    freed = lifecycle.remove()
+    memory, disk = freed.memory / room.GIB, freed.disk / room.GIB
+    console.say(f"Nothing of the lab is left. {memory:.1f} GiB of memory and {disk:.1f} GiB of disk are free again.")
+    console.say(
+        f"What all projects share is still there: {lifecycle.build_cache()} that Docker keeps from building images "
+        "(docker builder prune) and what uv has downloaded (uv cache clean)."
+    )
 
 
 def _load(arguments: argparse.Namespace) -> None:
@@ -144,6 +170,10 @@ def parser() -> argparse.ArgumentParser:
 def _on_and_off(add: Add) -> None:
     command = add("up", _up, "build the whole lab, or bring it up to date")
     _add_scale(command)
+    add("start", _start, "start a lab that was stopped")
+    add("stop", _stop, "stop everything, which gives the memory back; the disks stay")
+    command = add("purge", _purge, "delete the lab: containers, disks, images, packages and secrets")
+    command.add_argument("--yes", action="store_true", help="do not ask")
 
 
 def _to_try(add: Add) -> None:
