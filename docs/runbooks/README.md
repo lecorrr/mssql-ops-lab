@@ -43,6 +43,7 @@ uv run opslab status
 | A job did not run | [job-failed](job-failed.md) |
 | The warehouse or the website is behind | [warehouse-load](warehouse-load.md), [replication-behind](replication-behind.md) |
 | Settings differ from the repository | [settings-changed](settings-changed.md) |
+| Nobody is watching | [monitoring-blind](monitoring-blind.md) |
 
 ## Planned work
 

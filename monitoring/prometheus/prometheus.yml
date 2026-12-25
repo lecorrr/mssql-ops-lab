@@ -1,0 +1,28 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 12s
+  evaluation_interval: 15s
+
+rule_files: [rules/*.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
+
+scrape_configs:
+  # One exporter asks all four servers. Its own label "target" says which one a number is about.
+  - job_name: sql_exporter
+    honor_labels: true
+    static_configs: [{ targets: ["sql-exporter:9399"] }]
+    metric_relabel_configs:
+      - { source_labels: [target], regex: (.+), target_label: server }
+      - { regex: target, action: labeldrop }
+
+  # The cluster as each of its members sees it. After a network failure they do not agree.
+  - job_name: cluster
+    static_configs: [{ targets: ["sql1:9664", "sql2:9664", "sql3:9664"] }]
+    relabel_configs:
+      - { source_labels: [__address__], regex: "(.+):.*", target_label: server }
+
+  - job_name: monitoring
+    static_configs: [{ targets: ["localhost:9090", "alertmanager:9093"] }]

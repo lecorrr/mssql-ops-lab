@@ -1,0 +1,39 @@
+# Alerts become mails, and mailpit keeps them here instead of sending them. For a real mailbox change the smarthost, for
+# Telegram add telegram_configs to the receiver.
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alerts@mssql-ops-lab.invalid
+  smtp_require_tls: false
+  resolve_timeout: 2m
+
+templates: [/etc/alertmanager/*.tmpl]
+
+route:
+  receiver: dba
+  # One mail about one problem, also if it shows on several databases.
+  group_by: [alertname, server]
+  group_wait: 20s
+  group_interval: 2m
+  repeat_interval: 12h
+  routes:
+    - matchers: [severity = critical]
+      group_wait: 5s
+      repeat_interval: 1h
+
+inhibit_rules:
+  # A server that is down is the reason for whatever else is wrong with it.
+  - source_matchers: [alertname = ServerDown]
+    target_matchers: [alertname != ServerDown]
+    equal: [server]
+  # A hole in the chain is why the delayed copy stands still.
+  - source_matchers: [alertname = BackupChainBroken]
+    target_matchers: [alertname = DelayedCopyBehind]
+
+receivers:
+  - name: dba
+    email_configs:
+      - to: dba@mssql-ops-lab.invalid
+        send_resolved: true
+        headers: { Subject: '{{ template "subject" . }}' }
+        html: ""
+        text: '{{ template "body" . }}'

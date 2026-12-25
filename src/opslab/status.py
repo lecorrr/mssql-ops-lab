@@ -4,7 +4,7 @@ import textwrap
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 
-from opslab import cluster, databases, group, lab, sql
+from opslab import cluster, databases, group, lab, monitoring, sql
 from opslab.errors import LabError
 
 BACKUPS = """
@@ -35,6 +35,7 @@ def read() -> Iterator[Table]:
     yield _part("Newest backup in the store", ("database", "kind", "age", "allowed", ""), _backups)
     yield _part("Delayed copy on sql4", ("database", "behind", ""), _copies)
     yield _part("Jobs that are late", ("server", "job", "last success"), _late_jobs)
+    yield _part("Alerts", ("alert", "for", "runbook"), _alerts)
 
 
 def _part(title: str, header: Sequence[str], rows: Callable[[], list[Sequence[object]]]) -> Table:
@@ -111,6 +112,17 @@ def _late_jobs() -> list[Sequence[object]]:
         (server, row["name"], f"{span(row['since_s'])} ago")
         for server, rows in databases.everywhere(late, lab.SERVERS).items()
         for row in rows
+    ]
+
+
+def _alerts() -> list[Sequence[object]]:
+    return [
+        (
+            name,
+            ", ".join(f"{label} {labels[label]}" for label in monitoring.ABOUT if label in labels),
+            runbook,
+        )
+        for name, runbook, labels in monitoring.alerts_with_runbooks()
     ]
 
 

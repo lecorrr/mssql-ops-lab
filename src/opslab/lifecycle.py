@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from opslab import cluster, console, group, lab, room, servers, shell, store, turn
+from opslab import cluster, console, group, lab, monitoring, room, servers, shell, store, turn
 from opslab.errors import LabError
 
 # Everything that the lab keeps outside of Docker, apart from the environment that this program itself runs in.
@@ -35,6 +35,8 @@ def start() -> None:
     store.start()
     servers.start([server.name for server in lab.SERVERS])
     console.step(f"{cluster.wait_for_primary(timeout_s=300)} is the primary")
+    # Before the copies are waited for. If one of them does not come, somebody will need the monitoring.
+    monitoring.start()
     group.wait_until_synchronized(lab.GROUP_DATABASES, timeout_s=600)
     console.step("all three replicas have everything")
 

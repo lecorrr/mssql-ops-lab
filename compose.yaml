@@ -171,6 +171,51 @@ services:
       <<: *health
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9399/healthz"]
 
+  prometheus:
+    <<: *watcher
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=1GB
+    mem_limit: 384m
+    memswap_limit: 384m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.41" } }
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+
+  alertmanager:
+    <<: *watcher
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager, --cluster.listen-address=]
+    tmpfs: ["/alertmanager:uid=65534,gid=65534"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.42" } }
+    volumes: ["./monitoring/alertmanager:/etc/alertmanager:ro"]
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+
+  # The mailbox that the alerts arrive in.
+  mailpit:
+    <<: *watcher
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    user: "65534:65534"
+    environment: { MP_DISABLE_VERSION_CHECK: "true", MP_MAX_MESSAGES: "500" }
+    tmpfs: [/tmp]
+    mem_limit: 64m
+    memswap_limit: 64m
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.44" } }
+    healthcheck:
+      <<: *health
+      test: ["CMD", "/mailpit", "readyz"]
+
   # Not a service: `opslab` runs it for each database and server, and it is gone afterwards.
   migrate:
     <<: *service
@@ -211,3 +256,4 @@ volumes:
   sql4-system:
   sql4-data:
   s3-data:
+  prometheus-data:

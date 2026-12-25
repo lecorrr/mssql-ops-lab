@@ -16,6 +16,7 @@ from opslab import (
     history,
     install,
     lab,
+    monitoring,
     packages,
     replication,
     room,
@@ -44,6 +45,7 @@ def everything(scale: str) -> None:
         ("the website's copy of the orders", _website),
         ("the warehouse", _warehouse),
         ("the first backup of everything", _first_backups),
+        ("monitoring", monitoring.start),
     ]
     began = time.monotonic()
     for number, (text, work) in enumerate(steps, 1):

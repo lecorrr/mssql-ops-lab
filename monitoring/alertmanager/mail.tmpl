@@ -1,0 +1,6 @@
+{{ define "subject" }}{{ if eq .Status "firing" }}[{{ .CommonLabels.severity }}]{{ else }}[over]{{ end }} {{ .CommonLabels.alertname }}{{ with .CommonLabels.server }} on {{ . }}{{ end }}{{ end }}
+{{ define "body" }}{{ range .Alerts }}{{ if eq .Status "resolved" }}Over since {{ .EndsAt.Format "15:04:05" }}: {{ end }}{{ .Annotations.summary }}
+Since {{ .StartsAt.Format "2006-01-02 15:04:05" }} UTC
+First step: docs/runbooks/{{ .Annotations.runbook }}.md
+
+{{ end }}{{ end }}
