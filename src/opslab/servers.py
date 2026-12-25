@@ -107,13 +107,24 @@ def start(names: list[str], *, without_cluster: bool = False) -> None:
             f" of them with old data. To have all three again: opslab recover three {alone}"
         )
     lab.PACKAGES.mkdir(exist_ok=True)  # They read it, and do not start without it.
-    shell.show(["docker", "compose", "up", "--detach", "--wait", "--quiet-pull", *names])
+    _build_their_image()
+    # What Ansible has installed is in the container. If the image or compose.yaml has changed, Compose would put a new
+    # one in its place: a server with the old name and nothing on it.
+    shell.show(["docker", "compose", "up", "--detach", "--wait", "--quiet-pull", "--no-recreate", *names])
     keys = _finish_starting(names)
     known = lab.SECRETS / "ssh" / "known_hosts"
     others = known.read_text(encoding="ascii").splitlines() if known.exists() else []
     addresses = {lab.machine(name).address for name in names}
     kept = [line for line in others if line.split(" ", 1)[0] not in addresses]
     known.write_text("\n".join([*kept, *keys.values()]) + "\n", encoding="ascii")
+
+
+def _build_their_image() -> None:
+    """Once. Compose builds it for each of them, and then the name belongs to the last one."""
+    first = lab.REPLICAS[0].name
+    image = shell.compose("config", "--images", first).strip()
+    if not shell.run(["docker", "image", "ls", "--quiet", image]):
+        shell.show(["docker", "compose", "build", first])
 
 
 def exist() -> bool:

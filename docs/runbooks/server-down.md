@@ -39,6 +39,10 @@ uv run opslab shell sql2 "systemctl status mssql-server pacemaker corosync --no-
 uv run opslab shell sql2 "tail -60 /var/opt/mssql/log/errorlog"
 ```
 
+`Unit mssql-server.service could not be found` means that this is not the old server any more, but an empty one with its
+name. That happens when somebody uses `docker compose up` after `compose.yaml` or the image has changed: what had been
+installed was in the old container. Put a whole one in its place: [replace-a-server](replace-a-server.md).
+
 If its own log ends in the middle of a normal day, the service knows how SQL Server ended:
 
 ```bash

@@ -28,3 +28,4 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [20 The cancelled check](20-the-cancelled-check.md) | Four minutes almost without a primary, after two commands of which each promised that nobody would notice |
 | [21 The copy that nobody made](21-the-copy-that-nobody-made.md) | A new server that gets no data, and a command that would have waited for ten hours |
 | [22 The copy that was left behind](22-the-copy-that-was-left-behind.md) | One of three copies, after some power cuts, and for good |
+| [23 The server that came back empty](23-the-server-that-came-back-empty.md) | On every new computer: one server at the first drill, or all four at the first `make start` |

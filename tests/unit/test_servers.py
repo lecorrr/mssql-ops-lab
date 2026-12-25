@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from opslab import lab, servers
+from opslab import lab, servers, shell
 from opslab.errors import LabError
 
 WAITING_SCRIPT = lab.ROOT / "infra/ansible/roles/engine/files/wait-until-ready.sh"
@@ -70,3 +70,39 @@ def test_a_server_that_does_not_come_up_is_named(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(servers, "_start_one", start_one)
     with pytest.raises(LabError, match="sql2 started, but not all of it works"):
         servers._finish_starting(["sql1", "sql2"])
+
+
+@pytest.fixture
+def commands(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[list[str]]:
+    """What is asked of Docker to start a server. There is no packages/ yet, and nobody has built the image."""
+    given: list[list[str]] = []
+
+    def show(command: list[str]) -> None:
+        given.append(command)
+        assert "up" not in command or (tmp_path / "packages").is_dir(), "Docker refuses to start them without it"
+
+    (tmp_path / "ssh").mkdir()
+    monkeypatch.setattr(lab, "PACKAGES", tmp_path / "packages")
+    monkeypatch.setattr(lab, "SECRETS", tmp_path)
+    monkeypatch.setattr(servers, "works_alone", lambda: None)
+    monkeypatch.setattr(servers, "_finish_starting", lambda names: dict.fromkeys(names, "key"))
+    monkeypatch.setattr(shell, "compose", lambda *_: "the/image\n")
+    monkeypatch.setattr(shell, "run", lambda _: "")
+    monkeypatch.setattr(shell, "show", show)
+    return given
+
+
+def test_the_image_of_the_servers_is_built_once(monkeypatch: pytest.MonkeyPatch, commands: list[list[str]]) -> None:
+    """Compose built it for each of them. The name belonged to the last one, and the servers came from another."""
+    servers.start(["sql1", "sql2", "sql3", "sql4"])
+    assert [command[2:] for command in commands if "build" in command] == [["build", "sql1"]]
+    commands.clear()
+    monkeypatch.setattr(shell, "run", lambda command: "1357434166ce\n" if command[-1] == "the/image" else "")
+    servers.start(["sql1"])
+    assert [command for command in commands if "build" in command] == []
+
+
+def test_a_start_never_puts_a_new_server_in_the_place_of_an_old_one(commands: list[list[str]]) -> None:
+    """SQL Server is in the container. Compose made a new one because the image had changed, and it was empty."""
+    servers.start(["sql1"])
+    assert "--no-recreate" in commands[-1]

@@ -131,6 +131,8 @@ person is meant to read is a `LabError`, and everything else is a bug.
 | Another value for a setting | A row in `cfg.InstanceSetting` or `cfg.DatabaseSetting`, by a new migration |
 | One more database in the group | `lab.GROUP_DATABASES`, `db/create/`, a folder in `db/`, a row in `bak.Policy` |
 | Another build of SQL Server | `infra/packages.json` |
+| More memory for a server | `compose.yaml`. A server that exists stays as it is: `opslab replace …` makes a new one |
+| Another image for the servers | `infra/server/`, then `docker compose build sql1`, and `opslab replace …` for each |
 | One more alert | A rule, a case in `tests/alerts/`, a page in `docs/runbooks/`. A test fails until all three are there |
 | One more drill | A function in `drills/outages.py` or `drills/data.py`, a line in `drills/__init__.py` |
 | Another address range | `LAB_NET` in `.env` |
