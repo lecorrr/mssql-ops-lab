@@ -1,0 +1,16 @@
+# Managed by Ansible
+[Unit]
+Description=Read the list of backups from the store
+After=network-online.target mssql-server.service
+# It is started every minute, and by hand whenever somebody does not want to wait for that.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=backup-catalog
+ExecStart=/usr/local/bin/sync-backup-catalog
+TimeoutStartSec=180
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

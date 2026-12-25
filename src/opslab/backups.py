@@ -1,6 +1,6 @@
 """Starts what the timers and jobs otherwise do by themselves, for whoever does not want to wait for them."""
 
-from opslab import databases, lab, sql
+from opslab import databases, lab, shell, sql
 
 
 def back_up(kind: str, database: str) -> str:
@@ -25,6 +25,7 @@ def back_up_everything() -> None:
             session.run("EXEC bak.BackupDatabases @Type = 'FULL'")
 
     databases.everywhere(on, lab.SERVERS)
+    refresh_catalog()
 
 
 def too_old() -> list[str]:
@@ -32,3 +33,8 @@ def too_old() -> list[str]:
     query = "SELECT DatabaseName AS name, BackupType AS kind FROM mon.NewestBackup WHERE AgeS > AllowedS"
     with sql.connect(lab.RECOVERY.name, databases.TOOLBOX) as session:
         return [f"{row['name']} ({row['kind']})" for row in session.rows(query)]
+
+
+def refresh_catalog() -> None:
+    """Has the recovery server read the store's list now. Its timer does this every minute."""
+    shell.on_server(lab.RECOVERY.name, f"systemctl start {lab.CATALOG_SERVICE}", timeout_s=200)

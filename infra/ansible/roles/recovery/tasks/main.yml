@@ -1,0 +1,50 @@
+# The recovery server reads the list of backups from the store every minute.
+- name: Make a user for the backup catalog
+  ansible.builtin.user:
+    name: backup-catalog
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+
+- name: Make the folder for the lab's settings
+  ansible.builtin.file:
+    path: /etc/mssql-ops-lab
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Give the catalog its keys
+  ansible.builtin.copy:
+    content: "{{ {'host': recovery_store_host, 'bucket': recovery_store_bucket, 'access_key': store.sqlserver.access_key,
+      'secret_key': store.sqlserver.secret_key, 'sql_password': passwords.backup_catalog} | to_nice_json }}\n"
+    dest: /etc/mssql-ops-lab/backup_catalog.json
+    owner: backup-catalog
+    group: root
+    mode: "0400"
+  no_log: true
+
+- name: Install the program that reads the list
+  ansible.builtin.copy:
+    src: sync_backup_catalog.py
+    dest: /usr/local/bin/sync-backup-catalog
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Describe when it runs
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [backup-catalog.service, backup-catalog.timer]
+  register: recovery_units
+
+- name: Start the timer now and at every boot
+  ansible.builtin.systemd_service:
+    name: backup-catalog.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ recovery_units is changed }}"

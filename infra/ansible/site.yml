@@ -16,3 +16,11 @@
   vars_files: [../../secrets/lab.yml]
   roles:
     - cluster
+
+- name: Prepare the server that takes over the backups
+  hosts: recovery
+  become: true
+  gather_facts: false
+  vars_files: [../../secrets/lab.yml]
+  roles:
+    - recovery

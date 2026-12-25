@@ -15,7 +15,15 @@ from opslab import backups, lab, sql, store
 
 
 def log_backup() -> str:
-    return backups.back_up("LOG", "service")
+    server = backups.back_up("LOG", "service")
+    backups.refresh_catalog()
+    return server
+
+
+def test_an_empty_list_does_not_empty_the_catalog(toolbox: sql.Session) -> None:
+    with pytest.raises(sql.SqlError) as error:
+        toolbox.run("EXEC bak.SyncCatalog N'[]'")
+    assert error.value.number == 55042
 
 
 def last_run(toolbox: sql.Session) -> sql.Row:

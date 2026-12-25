@@ -1,0 +1,2 @@
+recovery_store_host: s3:8333
+recovery_store_bucket: backups
