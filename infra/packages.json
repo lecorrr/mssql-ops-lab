@@ -1,0 +1,58 @@
+{
+  "comment": "What is installed on the servers, by exact build. The checksums are those of Microsoft's own package index, and a file that differs is refused.",
+  "repository": "https://packages.microsoft.com/ubuntu/22.04",
+  "engine": {
+    "installed": "16.0.4315.2-1",
+    "update": "16.0.4335.5-4"
+  },
+  "files": [
+    {
+      "name": "mssql-server",
+      "version": "16.0.4315.2-1",
+      "path": "mssql-server-2022/pool/main/m/mssql-server/mssql-server_16.0.4315.2-1_amd64.deb",
+      "sha256": "5d95505a9c0ee50980ae6acc87d98e593c6084ac0af20559785537081810b29e"
+    },
+    {
+      "name": "mssql-server-ha",
+      "version": "16.0.4315.2-1",
+      "path": "mssql-server-2022/pool/main/m/mssql-server-ha/mssql-server-ha_16.0.4315.2-1_amd64.deb",
+      "sha256": "b193d39f24cbe55703773151338b272725a8a06fd810b6f8a6e2ff77a0785641"
+    },
+    {
+      "name": "mssql-server",
+      "version": "16.0.4335.5-4",
+      "path": "mssql-server-2022/pool/main/m/mssql-server/mssql-server_16.0.4335.5-4_amd64.deb",
+      "sha256": "18bf8a94e577a0097df2289739a5cd5b3952498fb368723c4fb55b86a9ed0ab0"
+    },
+    {
+      "name": "mssql-server-ha",
+      "version": "16.0.4335.5-4",
+      "path": "mssql-server-2022/pool/main/m/mssql-server-ha/mssql-server-ha_16.0.4335.5-4_amd64.deb",
+      "sha256": "065d21357e8ab6cc6c0706ee909832c13193878a09ddd8c2e1bdde3d78884f00"
+    },
+    {
+      "name": "mssql-server-is",
+      "version": "16.0.4215.2-3",
+      "path": "mssql-server-2022/pool/main/m/mssql-server-is/mssql-server-is_16.0.4215.2-3_amd64.deb",
+      "sha256": "43d6f8d91b5f6cb9cd36fc69011d420720a5c660f2f97bb4732a18b3891dab93"
+    },
+    {
+      "name": "msodbcsql18",
+      "version": "18.7.2.1-1",
+      "path": "prod/pool/main/m/msodbcsql18/msodbcsql18_18.7.2.1-1_amd64.deb",
+      "sha256": "c739ba71614ca757ff8946d1c5723725c326720906b410daee155ce79fa816fa"
+    },
+    {
+      "name": "mssql-tools18",
+      "version": "18.7.1.1-1",
+      "path": "prod/pool/main/m/mssql-tools18/mssql-tools18_18.7.1.1-1_amd64.deb",
+      "sha256": "d7c3496c1ff3fd38a455c44ae966b2938acc91d082e12bed809b07960687cedb"
+    },
+    {
+      "name": "ha_cluster_exporter",
+      "version": "1.4.3",
+      "url": "https://github.com/ClusterLabs/ha_cluster_exporter/releases/download/1.4.3/ha_cluster_exporter-amd64.gz",
+      "sha256": "2e41e086410b9724d05c74b9acbc2723697b8340552fa1a815661fcf4315487a"
+    }
+  ]
+}
