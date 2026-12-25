@@ -37,6 +37,7 @@ uv run opslab status
 | What | Page |
 |---|---|
 | The cluster would not fail over, or to one server only | [primary-pinned](primary-pinned.md) |
+| The replicas have different logins | [logins-differ](logins-differ.md) |
 | The delayed copy is late or held | [delayed-copy](delayed-copy.md) |
 | A job did not run | [job-failed](job-failed.md) |
 | Settings differ from the repository | [settings-changed](settings-changed.md) |

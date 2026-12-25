@@ -90,3 +90,94 @@ BEGIN
     ORDER BY MAX(HappenedAt) DESC;
 END;
 GO
+-- Logins live in master, and master is not in the availability group. If one is missing on a replica nobody notices
+-- until that replica is the primary, and then nobody gets in. So every server is asked: are there users in the
+-- databases here whose login does not exist here? The fix is `make servers`, which gives all of them the same logins
+-- with the same SIDs.
+CREATE OR ALTER PROCEDURE sec.CheckUsers
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Name sysname, @Execute nvarchar(300), @RunId bigint, @Detail nvarchar(2048), @Asked int = 0, @Gone nvarchar(1000);
+
+    CREATE TABLE #Orphan (DatabaseName sysname NOT NULL, UserName sysname NOT NULL);
+
+    EXEC ops.StartRun @Task = N'users without a login', @RunId = @RunId OUTPUT;
+    DECLARE Readable CURSOR LOCAL STATIC FOR
+        SELECT name FROM sys.databases WHERE state = 0 AND HAS_DBACCESS(name) = 1 AND database_id <> 2 ORDER BY database_id;
+    OPEN Readable;
+    FETCH NEXT FROM Readable INTO @Name;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        SET @Execute = QUOTENAME(@Name) + N'.sys.sp_executesql';
+        BEGIN TRY
+            INSERT INTO #Orphan (DatabaseName, UserName)
+            EXEC @Execute N'
+                SELECT DB_NAME(), U.name
+                FROM sys.database_principals AS U
+                LEFT JOIN sys.server_principals AS L ON L.sid = U.sid
+                WHERE U.type = ''S'' AND U.authentication_type = 1 AND U.principal_id > 4 AND L.sid IS NULL;';
+            SET @Asked += 1;
+        END TRY
+        BEGIN CATCH
+            -- A restored copy can be dropped at any moment, or a restore has it for itself. Everything else is an error.
+            IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @Name AND state = 0 AND HAS_DBACCESS(name) = 1)
+            BEGIN;
+                SET @Detail = ops.CaughtError();
+                EXEC ops.FinishRun @RunId = @RunId, @Error = @Detail;
+                THROW;
+            END;
+            SET @Gone = CONCAT(@Gone + N', ', @Name);
+        END CATCH;
+        FETCH NEXT FROM Readable INTO @Name;
+    END;
+
+    SELECT @Detail = STRING_AGG(CONVERT(nvarchar(max), CONCAT(DatabaseName, N'.', UserName)), N', ') FROM #Orphan;
+    IF @Detail IS NOT NULL
+    BEGIN
+        EXEC ops.FinishRun @RunId = @RunId, @Error = @Detail;
+        SET @Detail = CONCAT(N'Users without a login on this server: ', @Detail);
+        THROW 55081, @Detail, 1;
+    END;
+    SET @Detail = CONCAT(@Asked, N' databases', N'. Gone or closed before they were asked: ' + @Gone);
+    EXEC ops.FinishRun @RunId = @RunId, @Detail = @Detail;
+END;
+GO
+-- One number for all logins of this server: names, SIDs, whether they may come in, roles and permissions. It has to be
+-- the same on all replicas. Passwords are not in it, because each server salts its hashes in its own way. What somebody
+-- may use is in it by name: the same group can have another number on every server. A permission on something that is
+-- gone does not count. SQL Server keeps it after DROP AVAILABILITY GROUP.
+CREATE OR ALTER VIEW sec.LoginChecksum
+AS
+SELECT
+    CHECKSUM_AGG(CHECKSUM(P.name, P.sid, P.type, P.is_disabled, P.default_database_name, R.Roles, G.Granted)) AS Value,
+    COUNT(*) AS Logins
+FROM sys.server_principals AS P
+OUTER APPLY
+(
+    SELECT STRING_AGG(R.name, N',') WITHIN GROUP (ORDER BY R.name) AS Roles
+    FROM sys.server_role_members AS M
+    INNER JOIN sys.server_principals AS R ON R.principal_id = M.role_principal_id
+    WHERE M.member_principal_id = P.principal_id
+) AS R
+OUTER APPLY
+(
+    SELECT STRING_AGG(CONCAT(G.state, G.type, G.class, O.Name), N',') WITHIN GROUP (ORDER BY G.class, G.type, O.Name) AS Granted
+    FROM sys.server_permissions AS G
+    CROSS APPLY
+    (
+        SELECT N'' COLLATE DATABASE_DEFAULT AS Name WHERE G.class = 100
+        UNION ALL
+        SELECT L.name COLLATE DATABASE_DEFAULT FROM sys.server_principals AS L WHERE G.class = 101 AND L.principal_id = G.major_id
+        UNION ALL
+        SELECT E.name COLLATE DATABASE_DEFAULT FROM sys.endpoints AS E WHERE G.class = 105 AND E.endpoint_id = G.major_id
+        UNION ALL
+        SELECT A.name COLLATE DATABASE_DEFAULT
+        FROM sys.availability_groups AS A
+        INNER JOIN sys.availability_replicas AS R ON R.group_id = A.group_id
+        WHERE G.class = 108 AND R.replica_metadata_id = G.major_id
+    ) AS O
+    WHERE G.grantee_principal_id = P.principal_id
+) AS G
+WHERE P.type IN ('S', 'U', 'G') AND P.name NOT LIKE N'##%' AND P.name NOT LIKE N'NT %' AND P.name NOT LIKE N'BUILTIN%';
