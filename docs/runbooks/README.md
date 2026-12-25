@@ -25,6 +25,7 @@ uv run opslab status
 
 | What | Page |
 |---|---|
+| Somebody changed or deleted the wrong rows | [undo-a-mistake](undo-a-mistake.md) |
 | There is no fresh backup | [backup-too-old](backup-too-old.md) |
 | A log backup is missing | [backup-chain-broken](backup-chain-broken.md) |
 
@@ -33,6 +34,7 @@ uv run opslab status
 | What | Page |
 |---|---|
 | The cluster would not fail over, or to one server only | [primary-pinned](primary-pinned.md) |
+| The delayed copy is late or held | [delayed-copy](delayed-copy.md) |
 | A job did not run | [job-failed](job-failed.md) |
 | Settings differ from the repository | [settings-changed](settings-changed.md) |
 

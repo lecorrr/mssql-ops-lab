@@ -433,3 +433,186 @@ BEGIN
     EXEC cfg.Apply;
 END;
 GO
+-- Brings a delayed copy up to a moment, or as near to it as the log backups in the store go. One that is held stops at
+-- its moment, whoever asks for more, and even if that began before anybody held it.
+CREATE OR ALTER PROCEDURE bak.RollCopyForward
+    @CopyName sysname,
+    @Until    datetime2(3)
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @SourceName sysname, @ReachedAt datetime2(3), @Lsn numeric(25, 0), @ForkId uniqueidentifier, @Url nvarchar(400);
+    DECLARE @LastLsn numeric(25, 0), @CompleteUntil datetime2(3), @Sql nvarchar(max), @Message nvarchar(2048);
+
+    EXEC bak.LockCopy @CopyName;
+    BEGIN TRY
+        SELECT @SourceName = SourceName, @ReachedAt = ReachedAt, @Until = LEAST(HeldAt, @Until)
+        FROM bak.Copy WHERE CopyName = @CopyName AND Purpose = 'delayed';
+        IF @SourceName IS NULL OR DB_ID(@CopyName) IS NULL
+            THROW 55048, 'There is no delayed copy of that name.', 1;
+
+        EXEC bak.ReadHeaders @DatabaseName = @SourceName, @StopAt = @Until, @From = @ReachedAt;
+        -- The copy itself knows best where it stands.
+        SELECT @Lsn = redo_start_lsn, @ForkId = redo_start_fork_guid
+        FROM sys.master_files WHERE database_id = DB_ID(@CopyName) AND file_id = 1;
+        IF @Lsn IS NULL
+            THROW 55059, 'The restore of this copy was cut short. bak.RollDelayedCopies makes a new one.', 1;
+        WHILE @ReachedAt < @Until
+        BEGIN
+            SELECT @Url = N.Url, @LastLsn = N.LastLsn, @CompleteUntil = N.CompleteUntil
+            FROM bak.NextLog(@SourceName, @Lsn, @ForkId, @ReachedAt) AS N;
+            IF @@ROWCOUNT = 0
+                BREAK;
+
+            EXEC bak.DisconnectReaders @CopyName;
+            SET @Sql = CONCAT(N'RESTORE LOG ', QUOTENAME(@CopyName), N' FROM URL = @Url WITH STANDBY = N''/sql/work/', @CopyName,
+                N'.undo'', CHECKSUM, STOPAT = ''', CONVERT(nvarchar(23), @Until, 126), N''';');
+            EXEC sys.sp_executesql @Sql, N'@Url nvarchar(400)', @Url = @Url;
+
+            -- SQL Server only mentions in a message whether it has found the moment. The place where the copy waits
+            -- for more says it too: before the end of the log it means that it has.
+            SELECT @Lsn = redo_start_lsn, @ForkId = redo_start_fork_guid
+            FROM sys.master_files WHERE database_id = DB_ID(@CopyName) AND file_id = 1;
+            SET @ReachedAt = IIF(@Lsn < @LastLsn OR @CompleteUntil >= @Until, @Until, COALESCE(@CompleteUntil, @ReachedAt));
+            UPDATE bak.Copy SET ReachedAt = @ReachedAt, @Until = LEAST(HeldAt, @Until) WHERE CopyName = @CopyName;
+        END;
+
+        -- "Later" goes by the time. The numbers say nothing here: a database that was made anew begins with low ones
+        -- again, and the backups of the one before it stay in the store for some days.
+        IF @ReachedAt < @Until AND EXISTS
+        (
+            SELECT 1
+            FROM bak.StoredFile
+            WHERE DatabaseName = @SourceName AND BackupType = 'L' AND StartedAt > @ReachedAt AND LastLsn <> @Lsn
+        )
+        BEGIN;
+            SET @Message = CONCAT(N'The log backup of ', @SourceName, N' after ', CONVERT(nvarchar(23), @ReachedAt, 121),
+                N' is missing. There are later ones, but none of them continues from there.');
+            THROW 55055, @Message, 1;
+        END;
+        EXEC bak.UnlockCopy @CopyName;
+    END TRY
+    BEGIN CATCH
+        EXEC bak.UnlockCopy @CopyName;
+        THROW;
+    END CATCH;
+END;
+GO
+-- Stops a delayed copy at a moment, for somebody who is looking for rows that were lost after it. Nothing moves it past
+-- that until bak.ReleaseDelayedCopy.
+CREATE OR ALTER PROCEDURE bak.HoldDelayedCopy
+    @DatabaseName sysname,
+    @At           datetime2(3)
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @CopyName sysname = @DatabaseName + N'_delayed', @ReachedAt datetime2(3), @HeldBefore datetime2(3), @Message nvarchar(2048);
+
+    -- First of all, because the job may be moving it right now.
+    UPDATE bak.Copy SET HeldAt = @At, @HeldBefore = HeldAt WHERE CopyName = @CopyName AND Purpose = 'delayed';
+    IF @@ROWCOUNT = 0
+        THROW 55048, 'There is no delayed copy of that database.', 1;
+
+    EXEC bak.RollCopyForward @CopyName = @CopyName, @Until = @At;
+    SELECT @ReachedAt = ReachedAt FROM bak.Copy WHERE CopyName = @CopyName;
+    IF @ReachedAt > @At
+    BEGIN;
+        -- It may be held for somebody else, at a later moment.
+        UPDATE bak.Copy SET HeldAt = @HeldBefore WHERE CopyName = @CopyName;
+        SET @Message = CONCAT(N'The copy is at ', CONVERT(nvarchar(23), @ReachedAt, 121),
+            N' already, and it cannot go back. Make another one with bak.RestoreCopy.');
+        THROW 55050, @Message, 1;
+    END;
+    IF @ReachedAt < @At
+    BEGIN;
+        SET @Message = CONCAT(N'The copy waits at ', CONVERT(nvarchar(23), @ReachedAt, 121),
+            N', because the next log backup is not in the store yet. Ask again in five minutes.');
+        THROW 55049, @Message, 1;
+    END;
+END;
+GO
+CREATE OR ALTER PROCEDURE bak.ReleaseDelayedCopy
+    @DatabaseName sysname
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    UPDATE bak.Copy SET HeldAt = NULL WHERE CopyName = @DatabaseName + N'_delayed';
+END;
+GO
+-- The job behind the delayed copies: makes those that are missing and moves the others on, first the one whose last turn
+-- is longest ago. A copy that fails ends the run, because only a bare THROW passes on the reason. At the next run it
+-- comes last, so it does not keep the others from moving.
+CREATE OR ALTER PROCEDURE bak.RollDelayedCopies
+    @DelayMin smallint = NULL       -- instead of what bak.Policy says
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Name sysname, @CopyName sysname, @Until datetime2(3), @RunId bigint, @Detail nvarchar(2048);
+
+    DECLARE Delayed CURSOR LOCAL STATIC FOR
+        SELECT P.DatabaseName, P.DatabaseName + N'_delayed', DATEADD(MINUTE, -COALESCE(@DelayMin, P.DelayMin), SYSDATETIME())
+        FROM bak.Policy AS P
+        OUTER APPLY
+        (
+            SELECT MAX(R.StartedAt) AS StartedAt
+            FROM ops.Run AS R
+            WHERE R.Task = N'delayed copy' AND R.DatabaseName = P.DatabaseName
+        ) AS LastTurn
+        WHERE P.DelayMin IS NOT NULL
+            -- A new lab has no backup yet that is old enough.
+            AND EXISTS
+            (
+                SELECT 1
+                FROM bak.StoredFile AS S
+                WHERE S.DatabaseName = P.DatabaseName AND S.BackupType = 'D'
+                    AND S.StartedAt < DATEADD(MINUTE, -COALESCE(@DelayMin, P.DelayMin), SYSDATETIME())
+            )
+        ORDER BY LastTurn.StartedAt, P.DatabaseName;
+    OPEN Delayed;
+    FETCH NEXT FROM Delayed INTO @Name, @CopyName, @Until;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        EXEC ops.StartRun @Task = N'delayed copy', @DatabaseName = @Name, @RunId = @RunId OUTPUT;
+        BEGIN TRY
+            -- From the first look at the copy until it has arrived. A second run would find one that is still being
+            -- restored, and take it for finished.
+            EXEC bak.LockCopy @CopyName;
+            -- If a restore was cut short, by a power cut for example, there is a database, but it does not know which log
+            -- comes next. Nobody can finish that one.
+            IF NOT EXISTS
+            (
+                SELECT 1 FROM sys.master_files WHERE database_id = DB_ID(@CopyName) AND file_id = 1 AND redo_start_lsn IS NOT NULL
+            )
+                EXEC bak.RestoreCopy @DatabaseName = @Name, @CopyName = @CopyName, @StopAt = @Until, @Purpose = 'delayed';
+            EXEC bak.RollCopyForward @CopyName = @CopyName, @Until = @Until;
+            SELECT @Detail = CONCAT(N'at ', CONVERT(nvarchar(23), ReachedAt, 121)) FROM bak.Copy WHERE CopyName = @CopyName;
+            EXEC ops.FinishRun @RunId = @RunId, @Detail = @Detail;
+            EXEC bak.UnlockCopy @CopyName;
+        END TRY
+        BEGIN CATCH
+            SET @Detail = ops.CaughtError();
+            -- A copy that cannot go on is of no more use as soon as there is a later full backup that is old enough, unless
+            -- somebody is looking at it. The next run begins again from that backup.
+            IF ERROR_NUMBER() = 55055 AND EXISTS
+            (
+                SELECT 1
+                FROM bak.StoredFile AS S
+                INNER JOIN bak.Copy AS C ON C.CopyName = @CopyName AND C.SourceName = S.DatabaseName AND C.ReachedAt < S.StartedAt
+                WHERE S.BackupType = 'D' AND DATEADD(SECOND, 1, S.FinishedAt) <= @Until AND C.HeldAt IS NULL
+            )
+            BEGIN
+                EXEC bak.DropCopy @CopyName = @CopyName;
+                SET @Detail += N' The copy was dropped. The next run makes a new one.';
+            END;
+            EXEC ops.FinishRun @RunId = @RunId, @Error = @Detail;
+            EXEC bak.UnlockCopy @CopyName;
+            THROW;
+        END CATCH;
+        FETCH NEXT FROM Delayed INTO @Name, @CopyName, @Until;
+    END;
+END;
+GO

@@ -1,11 +1,13 @@
 """Backups and restores, from the primary's data to a copy on another server, through the real store."""
 
+import contextlib
 import datetime as dt
 import io
 import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 
 import pytest
 from minio.commonconfig import COMPLIANCE
@@ -15,6 +17,7 @@ from minio.retention import Retention
 from opslab import backups, group, lab, sql, store
 
 COPY = "service_manual_test"
+DELAYED = "service_delayed"
 
 
 def mark(service_admin: sql.Session) -> tuple[str, dt.datetime]:
@@ -154,11 +157,140 @@ def test_an_empty_list_does_not_empty_the_catalog(toolbox: sql.Session) -> None:
     assert error.value.number == 55042
 
 
+@pytest.fixture
+def _new_delayed_copy(toolbox: sql.Session) -> None:
+    """From the newest full backup. An older copy may stand before a hole that another test has made."""
+    toolbox.run("IF EXISTS (SELECT 1 FROM bak.Copy WHERE CopyName = %s) EXEC bak.DropCopy %s", (DELAYED, DELAYED))
+    toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+
+
+@pytest.mark.usefixtures("_new_delayed_copy")
+def test_the_delayed_copy_stops_right_before_the_mistake(service_admin: sql.Session, toolbox: sql.Session) -> None:
+    kept, moment = mark(service_admin)
+    price = service_admin.value("SELECT MAX(Price) AS price FROM repair.Part")
+    service_admin.run("UPDATE repair.Part SET Price = 0")  # the WHERE is missing
+    lost, _ = mark(service_admin)
+    log_backup()
+    toolbox.run("EXEC bak.HoldDelayedCopy N'service', %s", (moment.isoformat()[:23],))
+    try:
+        assert marks_in(toolbox, DELAYED, [kept, lost]) == {kept}
+        assert toolbox.value(f"SELECT MAX(Price) AS price FROM {DELAYED}.repair.Part") == price
+        # The job does not move it while somebody is looking.
+        toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+        assert marks_in(toolbox, DELAYED, [kept, lost]) == {kept}
+    finally:
+        toolbox.run("EXEC bak.ReleaseDelayedCopy N'service'")
+    toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+    assert marks_in(toolbox, DELAYED, [kept, lost]) == {kept, lost}
+
+
+@pytest.mark.usefixtures("_new_delayed_copy")
+def test_a_held_copy_goes_to_its_moment_and_nothing_moves_it_any_further(
+    service_admin: sql.Session, toolbox: sql.Session
+) -> None:
+    """Not even a run that had begun before somebody asked for that."""
+    kept, moment = mark(service_admin)
+    lost, _ = mark(service_admin)
+    try:
+        with pytest.raises(sql.SqlError, match="Ask again in five minutes") as error:
+            toolbox.run("EXEC bak.HoldDelayedCopy N'service', %s", (moment.isoformat()[:23],))
+        assert error.value.number == 55049
+        log_backup()
+        # Nobody has to ask again: the next run brings it there.
+        toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+        assert marks_in(toolbox, DELAYED, [kept, lost]) == {kept}
+        toolbox.run("EXEC bak.RollCopyForward %s, '9999-12-31'", (DELAYED,))
+        assert marks_in(toolbox, DELAYED, [kept, lost]) == {kept}
+        # Somebody else wants to see an earlier moment. That cannot be, and it is no reason to let this one go.
+        with pytest.raises(sql.SqlError, match="cannot go back") as error:
+            toolbox.run("EXEC bak.HoldDelayedCopy N'service', %s", ((moment - dt.timedelta(hours=1)).isoformat()[:23],))
+        assert error.value.number == 55050
+        held = toolbox.value("SELECT HeldAt AS at FROM bak.Copy WHERE CopyName = %s", (DELAYED,))
+        assert abs(held - moment) < dt.timedelta(milliseconds=2)
+    finally:
+        toolbox.run("EXEC bak.ReleaseDelayedCopy N'service'")
+
+
+@pytest.mark.usefixtures("_new_delayed_copy")
+def test_the_delayed_copy_gets_past_full_backups_on_a_server_that_has_read_nothing_yet(
+    service_admin: sql.Session, toolbox: sql.Session
+) -> None:
+    """After a disaster there can be two new full backups before a copy on a new server has got that far."""
+    first, _ = mark(service_admin)
+    log_backup()
+    backups.back_up("FULL", "service")
+    backups.back_up("FULL", "service")
+    second, moment = mark(service_admin)
+    log_backup()
+    toolbox.run(
+        "UPDATE bak.StoredFile SET FinishedAt = NULL, FirstLsn = NULL, LastLsn = NULL, FirstForkId = NULL,"
+        " ForkId = NULL, ForkPointLsn = NULL, DataBytes = NULL, CompleteUntil = NULL WHERE DatabaseName = N'service'"
+    )
+    toolbox.run("EXEC bak.HoldDelayedCopy N'service', %s", (moment.isoformat()[:23],))
+    toolbox.run("EXEC bak.ReleaseDelayedCopy N'service'")
+    assert marks_in(toolbox, DELAYED, [first, second]) == {first, second}
+
+
 def last_run(toolbox: sql.Session) -> sql.Row:
     return toolbox.rows(
         "SELECT TOP (1) RunId, Outcome, Detail FROM ops.Run WHERE Task = N'delayed copy' AND DatabaseName = N'service'"
         " ORDER BY RunId DESC"
     )[0]
+
+
+@pytest.fixture
+def waits_at(toolbox: sql.Session, _new_delayed_copy: None) -> dt.datetime:
+    """The delayed copy has everything that is in the store. That is how far it has got."""
+    toolbox.run("EXEC bak.RollCopyForward %s, '9999-12-31'", (DELAYED,))
+    return reached(toolbox)
+
+
+def reached(toolbox: sql.Session) -> dt.datetime:
+    moment: dt.datetime = toolbox.value("SELECT ReachedAt AS at FROM bak.Copy WHERE CopyName = %s", (DELAYED,))
+    return moment
+
+
+@contextmanager
+def another_life(toolbox: sql.Session, started_at: dt.datetime, lsn: int) -> Iterator[None]:
+    """A log backup of a database that had the same name and nothing else in common."""
+    url, moment = f"s3://s3:8333/backups/service/{uuid.uuid4().hex}.trn", started_at.isoformat()[:23]
+    toolbox.run(
+        "DECLARE @Fork uniqueidentifier = NEWID();"
+        " INSERT INTO bak.StoredFile (Url, SizeBytes, DatabaseName, BackupType, ServerName, StartedAt, FinishedAt,"
+        " CompleteUntil, FirstLsn, LastLsn, FirstForkId, ForkId, DataBytes)"
+        " VALUES (%s, 1, N'service', 'L', N'sql1', %s, %s, %s, %s, %s, @Fork, @Fork, 1)",
+        (url, moment, moment, moment, str(lsn), str(lsn + 1)),
+    )
+    try:
+        yield
+    finally:
+        toolbox.run("DELETE FROM bak.StoredFile WHERE Url = %s", (url,))
+
+
+HIGHER_THAN_ANY = 10**24
+
+
+def test_nothing_new_for_a_while_is_not_a_gap(toolbox: sql.Session, waits_at: dt.datetime) -> None:
+    """After a power cut the newest backup is hours old, and the store still has some of a database that was replaced.
+
+    Its numbers were higher than today's, and the job took that for a missing piece.
+    """
+    with another_life(toolbox, waits_at - dt.timedelta(hours=1), HIGHER_THAN_ANY):
+        toolbox.run("EXEC bak.RollCopyForward %s, '9999-12-31'", (DELAYED,))
+    assert reached(toolbox) == waits_at
+
+
+@pytest.mark.parametrize("lsn", [1, HIGHER_THAN_ANY])
+def test_a_copy_of_a_database_that_was_replaced_does_not_wait_for_ever(
+    toolbox: sql.Session, waits_at: dt.datetime, lsn: int
+) -> None:
+    """Whatever the numbers of the new one are: there are later backups, and this copy cannot go on with them."""
+    with (
+        another_life(toolbox, waits_at + dt.timedelta(minutes=5), lsn),
+        pytest.raises(sql.SqlError, match="none of them continues") as error,
+    ):
+        toolbox.run("EXEC bak.RollCopyForward %s, '9999-12-31'", (DELAYED,))
+    assert error.value.number == 55055
 
 
 @pytest.fixture
@@ -236,6 +368,15 @@ def test_two_log_backups_at_the_same_moment_both_work() -> None:
     with ThreadPoolExecutor(2) as pool:
         both = [pool.submit(backups.back_up, "LOG", "service") for _ in range(2)]
     assert [one.result() in {replica.name for replica in lab.REPLICAS} for one in both] == [True, True]
+
+
+def test_a_forgotten_window_does_not_stop_the_log_backups() -> None:
+    """Whoever cancels a backup in the middle keeps its turn until the window is closed."""
+    with contextlib.ExitStack() as windows:
+        for replica in lab.REPLICAS:  # whichever of them makes the backups
+            window = windows.enter_context(sql.connect(replica.name, "dba"))
+            window.run("EXEC sys.sp_getapplock N'log backup of service', 'Exclusive', 'Session'")
+        assert backups.back_up("LOG", "service")
 
 
 def test_the_backups_are_encrypted() -> None:
