@@ -173,6 +173,61 @@ BEGIN
     RETURN;
 END;
 GO
+-- Follows the log backups of every database from its last full backup to the newest one. A log backup that somebody
+-- took by hand, to a disk that nobody else knows of, takes a piece out of the chain, and no moment after it can be
+-- restored until there is a new full backup. This makes it known within minutes.
+CREATE OR ALTER PROCEDURE bak.CheckChains
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @Name sysname, @RunId bigint, @Newest datetime2(3), @Reached datetime2(3), @Lsn numeric(25, 0);
+    DECLARE @Detail nvarchar(2048), @Broken nvarchar(2048);
+
+    DECLARE Logged CURSOR LOCAL STATIC FOR
+        SELECT P.DatabaseName
+        FROM bak.Policy AS P
+        WHERE P.LogEveryMin IS NOT NULL AND EXISTS (SELECT 1 FROM bak.StoredFile AS S WHERE S.DatabaseName = P.DatabaseName)
+        ORDER BY P.DatabaseName;
+    OPEN Logged;
+    FETCH NEXT FROM Logged INTO @Name;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        EXEC ops.StartRun @Task = N'backup chain', @DatabaseName = @Name, @RunId = @RunId OUTPUT;
+        BEGIN TRY
+            EXEC bak.ReadHeaders @DatabaseName = @Name;
+            SELECT @Reached = MAX(F.StartedAt), @Lsn = MAX(F.LastLsn)
+            FROM bak.Chain(@Name, NULL) AS C
+            INNER JOIN bak.StoredFile AS F ON F.Url = C.Url COLLATE Latin1_General_100_BIN2;
+            -- A replica that is behind makes log backups with nothing in them that the chain lacks. Those do not count.
+            SELECT @Newest = MAX(StartedAt)
+            FROM bak.StoredFile
+            WHERE DatabaseName = @Name AND BackupType = 'L' AND (LastLsn IS NULL OR LastLsn > @Lsn);
+            IF @Reached IS NULL
+                THROW 55056, 'There are log backups and no readable full backup to begin with.', 1;
+            IF @Reached < @Newest
+            BEGIN;
+                SET @Detail = CONCAT(N'The log backup after ', CONVERT(nvarchar(23), @Reached, 121),
+                    N' is missing, and nothing after it can be restored. A full backup starts a new chain.');
+                THROW 55055, @Detail, 1;
+            END;
+            SET @Detail = CONCAT(N'whole up to ', CONVERT(nvarchar(23), @Reached, 121));
+            EXEC ops.FinishRun @RunId = @RunId, @Detail = @Detail;
+        END TRY
+        BEGIN CATCH
+            SET @Detail = ops.CaughtError();
+            EXEC ops.FinishRun @RunId = @RunId, @Error = @Detail;
+            SET @Broken = LEFT(CONCAT(@Broken + N' ', @Name, N': ', @Detail), 1900);
+        END CATCH;
+        FETCH NEXT FROM Logged INTO @Name;
+    END;
+    IF @Broken IS NOT NULL
+    BEGIN;
+        SET @Broken = CONCAT(N'The chain is broken. ', @Broken);
+        THROW 55055, @Broken, 1;
+    END;
+END;
+GO
 -- The job and a person get in each other's way at the same copy. The lock belongs to the session, which can take it more
 -- than once and has to give it back as often. When the session ends, so does the lock.
 CREATE OR ALTER PROCEDURE bak.LockCopy

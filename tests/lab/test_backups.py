@@ -46,6 +46,21 @@ def restore(toolbox: sql.Session, moment: dt.datetime) -> None:
     toolbox.run("EXEC bak.RestoreCopy N'service', %s, %s", (COPY, moment.isoformat()[:23]))
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _the_chain_is_whole() -> None:
+    """These tests are about restores and need a chain that can be restored, whoever broke the last one."""
+    backups.refresh_catalog()
+    with sql.connect(lab.RECOVERY.name, "dba") as session:
+        try:
+            session.run("EXEC bak.CheckChains")
+        except sql.SqlError as error:
+            if error.number != 55055:
+                raise
+            for database in lab.GROUP_DATABASES:
+                backups.start_new_chain(database)
+            session.run("EXEC bak.CheckChains")
+
+
 @pytest.fixture
 def _no_copy_stays(toolbox: sql.Session) -> Iterator[None]:
     yield
@@ -80,6 +95,47 @@ def test_a_moment_that_no_backup_has_yet_is_refused(service_admin: sql.Session, 
     with pytest.raises(sql.SqlError, match="and no further") as error:
         restore(toolbox, moment)
     assert error.value.number == 55047
+
+
+def test_a_log_backup_taken_by_hand_breaks_the_chain_and_is_noticed(
+    service_admin: sql.Session, toolbox: sql.Session
+) -> None:
+    log_backup()
+    toolbox.run("EXEC bak.CheckChains")
+
+    mark(service_admin)
+    with sql.connect(group.primary()) as primary:
+        primary.run("BACKUP LOG service TO DISK = N'/sql/work/by_hand.trn' WITH FORMAT")
+    _, moment = mark(service_admin)
+    log_backup()
+    try:
+        with pytest.raises(sql.SqlError, match="is missing") as error:
+            toolbox.run("EXEC bak.CheckChains")
+        assert error.value.number == 55055
+        with pytest.raises(sql.SqlError) as error:
+            restore(toolbox, moment)
+        assert error.value.number == 55047
+    finally:
+        backups.start_new_chain("service")  # as the runbook says
+    toolbox.run("EXEC bak.CheckChains")
+
+
+def test_a_log_backup_with_nothing_new_in_it_is_no_missing_piece(toolbox: sql.Session) -> None:
+    """A replica that is behind makes such ones. They are later than all others, and complete until an earlier time."""
+    log_backup()
+    toolbox.run("EXEC bak.CheckChains")
+    toolbox.run(
+        "INSERT INTO bak.StoredFile (Url, SizeBytes, DatabaseName, BackupType, ServerName, StartedAt, FinishedAt,"
+        "  FirstLsn, LastLsn, FirstForkId, ForkId, DataBytes, CompleteUntil)"
+        " SELECT TOP (1) CONCAT(Url, '.behind'), SizeBytes, DatabaseName, BackupType, ServerName,"
+        "  DATEADD(SECOND, 1, StartedAt), FinishedAt, FirstLsn, LastLsn, FirstForkId, ForkId, DataBytes,"
+        "  DATEADD(MINUTE, -1, CompleteUntil)"
+        " FROM bak.StoredFile WHERE DatabaseName = N'service' AND BackupType = 'L' ORDER BY StartedAt DESC"
+    )
+    try:
+        toolbox.run("EXEC bak.CheckChains")
+    finally:
+        toolbox.run("DELETE FROM bak.StoredFile WHERE Url LIKE '%.behind'")
 
 
 @pytest.mark.parametrize("name", ["dba", "master"])

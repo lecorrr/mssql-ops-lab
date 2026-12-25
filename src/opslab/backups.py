@@ -38,3 +38,10 @@ def too_old() -> list[str]:
 def refresh_catalog() -> None:
     """Has the recovery server read the store's list now. Its timer does this every minute."""
     shell.on_server(lab.RECOVERY.name, f"systemctl start {lab.CATALOG_SERVICE}", timeout_s=200)
+
+
+def start_new_chain(database: str) -> None:
+    """A full backup and a log backup after it. What a hole in the chain calls for."""
+    back_up("FULL", database)
+    back_up("LOG", database)
+    refresh_catalog()
