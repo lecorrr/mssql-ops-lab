@@ -203,3 +203,36 @@ groups:
         annotations:
           summary: "A {{ $labels.operation }} of the {{ $labels.kind }} of {{ $labels.database }} on {{ $labels.server }} takes {{ $value | humanizeDuration }}"
           runbook: slow
+
+  - name: work
+    rules:
+      - alert: Blocked
+        expr: mssql_blocked_longest_seconds > 30
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Somebody on {{ $labels.server }} has been waiting for a lock for {{ $value | humanizeDuration }}"
+          runbook: blocking
+
+      - alert: OldTransaction
+        expr: mssql_oldest_transaction_seconds > 3600
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "A transaction on {{ $labels.server }} has been open for {{ $value | humanizeDuration }}"
+          runbook: blocking
+
+      - alert: Deadlocks
+        expr: increase(mssql_deadlocks_total[1h]) > 10
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanize }} deadlocks in an hour on {{ $labels.server }}"
+          runbook: blocking
+
+      - alert: NoMemoryForQueries
+        expr: mssql_waiting_for_memory > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Queries on {{ $labels.server }} wait for memory before they can begin"
+          runbook: slow

@@ -308,6 +308,30 @@ CASES = [
         {'mssql_file_seconds_total{database="trade",kind="data",operation="read",server="sql1"}': "0+30x1000"},
         {"SlowDisk": {**WARNING, "database": "trade", "kind": "data", "operation": "read", "server": "sql1"}},
     ),
+    Case(
+        "somebody waits for a lock",
+        "3m",
+        {'mssql_blocked_longest_seconds{server="sql1"}': "0+15x100"},
+        {"Blocked": {**CRITICAL, "server": "sql1"}},
+    ),
+    Case(
+        "somebody went home without a COMMIT",
+        "10m",
+        {'mssql_oldest_transaction_seconds{server="sql1"}': "3700"},
+        {"OldTransaction": {**WARNING, "server": "sql1"}},
+    ),
+    Case(
+        "deadlocks",
+        "1h",
+        {'mssql_deadlocks_total{server="sql1"}': "0+1x1000"},
+        {"Deadlocks": {**WARNING, "server": "sql1"}},
+    ),
+    Case(
+        "no memory for a query",
+        "6m",
+        {'mssql_waiting_for_memory{server="sql1"}': "2"},
+        {"NoMemoryForQueries": {**WARNING, "server": "sql1"}},
+    ),
 ]
 
 
