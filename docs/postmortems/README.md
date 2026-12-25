@@ -22,6 +22,7 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [14 The log backup that waited for its turn](14-the-missed-turn.md) | 25 minutes without a log backup, where five are promised |
 | [15 The cluster that took its time](15-the-cluster-that-took-its-time.md) | Ten seconds more in a failover whenever the servers are busy, and after some starts in every one |
 | [16 The check that left its helper behind](16-the-check-that-left-its-helper-behind.md) | After 18 hours no program on the computer could have been started any more |
+| [17 The recovery that nobody needed](17-the-recovery-that-nobody-needed.md) | 13 minutes without a primary, because of a command that is meant for the worst day |
 | [18 The store's back door](18-the-stores-back-door.md) | All backups, locked or not, if somebody had taken over a server |
 | [19 The impatient cluster](19-the-impatient-cluster.md) | Four minutes until people could sell again after a real power cut, where a little more than two are enough |
 | [20 The cancelled check](20-the-cancelled-check.md) | Four minutes almost without a primary, after two commands of which each promised that nobody would notice |

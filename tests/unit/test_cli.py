@@ -1,12 +1,13 @@
 """What the program refuses, and what it asks about first."""
 
+import io
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from opslab import cli, lifecycle, pruning, store, turn
+from opslab import cli, console, history, lifecycle, pruning, rebuild, store, turn
 from opslab.errors import LabError
 
 
@@ -27,6 +28,34 @@ def test_an_error_of_the_lab_is_one_line_and_an_exit_code(
     assert capsys.readouterr().err == "start: no room\n"
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["purge"], ["load", "--replace"], ["replace", "sql2"], ["recover", "alone", "sql3"],
+        ["recover", "alone", "sql3", "--accept-loss"], ["recover", "three", "sql3"], ["recover", "from-store"],
+    ],
+    ids=" ".join,
+)  # fmt: skip
+def test_nothing_is_deleted_when_nobody_is_there_to_agree(
+    arguments: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Even if the right answer comes through a pipe."""
+    deleted: list[object] = []
+    for module, name in (
+        (lifecycle, "remove"),
+        (history, "load"),
+        (rebuild, "replace"),
+        (rebuild, "go_on_alone"),
+        (rebuild, "three_again"),
+        (rebuild, "from_the_store"),
+    ):
+        monkeypatch.setattr(module, name, lambda *found, **_: deleted.append(found))
+    monkeypatch.setattr("sys.stdin", io.StringIO("yes\n"))  # no terminal
+    assert cli.main(arguments) == 1
+    assert "Nobody is here to answer" in capsys.readouterr().err
+    assert deleted == []
+
+
 def test_two_commands_do_not_change_the_lab_at_the_same_time(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -38,6 +67,16 @@ def test_two_commands_do_not_change_the_lab_at_the_same_time(
     assert "another command is changing the lab: drill, since" in capsys.readouterr().err
     assert cli.main(["start"]) == 0
     assert done == ["start"]
+
+
+@pytest.mark.parametrize("answer", ["", "y", "YES", "no"])
+def test_only_the_answer_that_was_asked_for_is_a_yes(answer: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: " yes ")
+    console.confirm("Type yes to go on: ", "yes")
+    monkeypatch.setattr("builtins.input", lambda _: answer)
+    with pytest.raises(LabError, match="Nothing was done"):
+        console.confirm("Type yes to go on: ", "yes")
 
 
 def test_work_goes_on_when_nobody_reads_the_output_any_more(tmp_path: Path) -> None:
