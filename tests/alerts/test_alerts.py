@@ -259,6 +259,55 @@ CASES = [
         {'mssql_delayed_copy_is_held{database="trade",server="sql4"}': "1"},
         {"DelayedCopyHeld": {**WARNING, "database": "trade", "server": "sql4"}},
     ),
+    Case(
+        "a disk is nearly full",
+        "16m",
+        {'mssql_disk_free_bytes{folder="/sql/data",server="sql1"}': "4e9"},
+        {"DiskNearlyFull": {**CRITICAL, "folder": "/sql/data", "server": "sql1"}},
+    ),
+    Case(
+        "a large disk is nearly full of other things, and there is still room for a long time",
+        "4h",
+        {
+            'mssql_disk_size_bytes{folder="/sql/data",server="sql1"}': "2e12",
+            'mssql_disk_free_bytes{folder="/sql/data",server="sql1"}': "80e9-1e6x1000",
+        },
+    ),
+    Case(
+        "a new server fills its disk for the first time",
+        "1h",
+        {'mssql_disk_free_bytes{folder="/sql/data",server="sql1"}': "60e9-200e6x1000"},
+    ),
+    Case(
+        "a disk will be full tomorrow",
+        "4h",
+        {'mssql_disk_free_bytes{folder="/sql/data",server="sql1"}': "50e9-100e6x1000"},
+        {"DiskNearlyFull": {**CRITICAL, "folder": "/sql/data", "server": "sql1"}},
+    ),
+    Case(
+        "the log grows",
+        "40m",
+        {'mssql_log_in_use_bytes{database="trade",server="sql1"}': "3e9"},
+        {"LogNotReused": {**WARNING, "database": "trade", "server": "sql1"}},
+    ),
+    Case(
+        "a page is damaged",
+        "1m",
+        {'mssql_damaged_pages{server="sql2"}': "1"},
+        {"DamagedPages": {**CRITICAL, "server": "sql2"}},
+    ),
+    Case(
+        "a page was damaged and came back from another replica",
+        "1m",
+        {'mssql_repaired_pages{server="sql2"}': "1"},
+        {"PagesRepaired": {**WARNING, "server": "sql2"}},
+    ),
+    Case(
+        "the disk is slow",
+        "30m",
+        {'mssql_file_seconds_total{database="trade",kind="data",operation="read",server="sql1"}': "0+30x1000"},
+        {"SlowDisk": {**WARNING, "database": "trade", "kind": "data", "operation": "read", "server": "sql1"}},
+    ),
 ]
 
 

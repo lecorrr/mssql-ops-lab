@@ -43,6 +43,7 @@ uv run opslab status
 |---|---|
 | The cluster would not fail over, or to one server only | [primary-pinned](primary-pinned.md) |
 | The replicas have different logins | [logins-differ](logins-differ.md) |
+| A disk or a log fills up | [disk-full](disk-full.md), [log-full](log-full.md) |
 | The delayed copy is late or held | [delayed-copy](delayed-copy.md) |
 | A job did not run | [job-failed](job-failed.md) |
 | The warehouse or the website is behind | [warehouse-load](warehouse-load.md), [replication-behind](replication-behind.md) |

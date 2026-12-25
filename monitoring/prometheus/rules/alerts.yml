@@ -155,3 +155,51 @@ groups:
         annotations:
           summary: "The delayed copy of {{ $labels.database }} is still held at a moment. Until it is let go there is no second chance"
           runbook: delayed-copy
+
+  - name: storage
+    rules:
+      # A forecast needs three hours of data. A new server fills its disk faster in its first minutes than ever again.
+      # Not a share of the disk: a tenth of a large one is enough for months, and a tenth of a small one for hours.
+      - alert: DiskNearlyFull
+        expr: >-
+          mssql_disk_free_bytes < 5e9
+          or (predict_linear(mssql_disk_free_bytes[6h], 24 * 3600) < 0 and count_over_time(mssql_disk_free_bytes[6h:1m]) > 180)
+        for: 15m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.folder }} on {{ $labels.server }} is nearly full or will be within a day"
+          runbook: disk-full
+
+      # The log of a database grows until it is backed up, sent to the replicas and read by replication.
+      - alert: LogNotReused
+        expr: mssql_log_in_use_bytes > 2e9
+        for: 30m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanize1024 }}B of the log of {{ $labels.database }} on {{ $labels.server }} cannot be used again"
+          runbook: log-full
+
+      - alert: DamagedPages
+        expr: mssql_damaged_pages > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value }} damaged pages on {{ $labels.server }}"
+          runbook: damaged-page
+
+      # Another replica had the page, so nothing is lost and nobody noticed. The disk is still the same.
+      - alert: PagesRepaired
+        expr: mssql_repaired_pages > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "The disks of {{ $labels.server }} returned {{ $value }} damaged pages this week. They are repaired, the disk is not"
+          runbook: damaged-page
+
+      - alert: SlowDisk
+        expr: >-
+          rate(mssql_file_seconds_total{database!~"tempdb|model|msdb|master"}[10m])
+          / (rate(mssql_file_operations_total{database!~"tempdb|model|msdb|master"}[10m]) > 1) > 0.05
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "A {{ $labels.operation }} of the {{ $labels.kind }} of {{ $labels.database }} on {{ $labels.server }} takes {{ $value | humanizeDuration }}"
+          runbook: slow
