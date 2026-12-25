@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from opslab import cli, console, history, lifecycle, pruning, rebuild, store, turn
+from opslab import cli, console, drills, history, lifecycle, pruning, rebuild, store, turn
 from opslab.errors import LabError
 
 
@@ -100,3 +100,7 @@ def test_the_store_only_tidies_up_when_something_is_gone(deleted: int, monkeypat
     monkeypatch.setattr(store, "give_room_back", lambda: tidied.append(True))
     assert cli.main(["prune"]) == 0
     assert tidied == [True] * (deleted > 0)
+
+
+def test_every_drill_says_what_it_breaks() -> None:
+    assert [name for name in drills.DRILLS if drills.title(name) == name] == []

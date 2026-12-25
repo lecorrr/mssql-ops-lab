@@ -1,0 +1,23 @@
+{
+  "drill": "Somebody means one price and changes them all, because the WHERE is missing",
+  "day": "2026-12-24",
+  "computer": "4 threads, 16 GiB of memory",
+  "events": [
+    "0.0 s: all 30000 prices in the trade system are 1.00",
+    "1.6 s: a log backup with the moment in it is in the store",
+    "3.5 s: the delayed copy stands still one second before it",
+    "5.5 s: the prices are back, while everybody went on working",
+    "15.8 s: checked: what changes now shows on the website, and nothing is missing there"
+  ],
+  "notes": [],
+  "runs": [
+    {
+      "until every price was right again, s": 5.5,
+      "sales confirmed": 341,
+      "of them lost": 0,
+      "nobody could sell for, s": 0,
+      "confirmations that got lost with the connection, but not the sale": 0,
+      "prices": 30000
+    }
+  ]
+}
