@@ -1,0 +1,56 @@
+"""compose.yaml, Ansible's inventory and the package itself each know the machines. They have to agree."""
+
+from pathlib import Path
+
+import pytest
+
+from opslab import lab, shell
+from opslab.errors import LabError
+
+
+def test_the_network_follows_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAB_NET", "10.78.3")
+    assert lab.machine("sql2").address == "10.78.3.12"
+
+
+def test_the_network_follows_the_file_that_compose_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("LAB_NET", raising=False)
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    assert lab.network() == "10.77.0"
+    (tmp_path / ".env").write_text("# another network\nBIG_MEMORY_MB=9000\nLAB_NET = 10.79.0\n", encoding="utf-8")
+    assert lab.network() == "10.79.0"
+
+
+def test_the_environment_wins_over_the_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    monkeypatch.setenv("LAB_NET", "10.78.0")
+    (tmp_path / ".env").write_text("LAB_NET=10.79.0\n", encoding="utf-8")
+    assert lab.network() == "10.78.0"
+
+
+@pytest.mark.parametrize("value", ["", "10.77", "10.77.0.0", "10.77.300", "10.77.0/24", "servers", "10.77.0\n"])
+def test_a_network_that_is_none_is_refused(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("LAB_NET", value)
+    with pytest.raises(LabError, match="LAB_NET is"):
+        lab.network()
+
+
+def test_an_unknown_machine_is_refused() -> None:
+    with pytest.raises(LabError, match="There is no machine called 'sql9'"):
+        lab.machine("sql9")
+
+
+def test_a_program_that_fails_raises_with_what_it_said() -> None:
+    with pytest.raises(shell.CommandError, match="Exit code 3") as failure:
+        shell.run(["sh", "-c", "echo out; echo reason >&2; exit 3"])
+    assert failure.value.output == "out\nreason"
+
+
+def test_a_program_that_hangs_is_given_up() -> None:
+    with pytest.raises(LabError, match=r"No answer within 0 s from: sleep 5"):
+        shell.run(["sleep", "5"], timeout_s=0.1)
+
+
+def test_a_program_that_is_missing_is_named() -> None:
+    with pytest.raises(LabError, match="'no-such-program' is not installed"):
+        shell.run(["no-such-program"])
