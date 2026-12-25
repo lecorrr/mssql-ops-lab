@@ -58,3 +58,12 @@ def test_a_table_that_nobody_can_make_is_an_error() -> None:
         measurements.filled("<!-- measured: weather -->\n<!-- end -->")
     with pytest.raises(LabError, match=r"cases/nothing\.json is missing"):
         measurements.filled("<!-- measured: case nothing -->\n<!-- end -->")
+
+
+def test_what_is_around_a_table_stays() -> None:
+    text = "before\n<!-- measured: case readers-wait -->\nold\n<!-- end -->\nafter\n"
+    new = measurements.filled(text)
+    assert new.startswith("before\n<!-- measured: case readers-wait -->\n| ")
+    assert new.endswith("\n<!-- end -->\nafter\n")
+    assert "old" not in new
+    assert measurements.filled(new) == new

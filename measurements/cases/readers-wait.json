@@ -1,0 +1,16 @@
+{
+  "case": "A report during the day. Somebody posts a receipt, and has not finished yet",
+  "day": "2026-12-24",
+  "computer": "4 threads, 16 GiB of memory",
+  "costs": {
+    "readers wait for writers": {
+      "ms": 1506.3,
+      "pages": null
+    },
+    "readers see what was there before": {
+      "ms": 162.7,
+      "pages": null
+    }
+  },
+  "facts": {}
+}
