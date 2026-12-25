@@ -1,0 +1,51 @@
+{
+  "drill": "Move the primary to another server while people work",
+  "day": "2026-12-24",
+  "computer": "4 threads, 16 GiB of memory",
+  "events": [
+    "0.0 s: the cluster is asked to make sql2 the primary instead of sql1",
+    "22.5 s: sql2 is the primary",
+    "39.2 s: all three replicas have everything again",
+    "95.4 s: checked: what changes now shows on the website, and nothing is missing there"
+  ],
+  "notes": [
+    "from 4.2 s on nobody could sell for 23.7 s"
+  ],
+  "runs": [
+    {
+      "until all three replicas had everything again, s": 39.2,
+      "sales confirmed": 703,
+      "of them lost": 0,
+      "nobody could sell for, s": 23.7,
+      "confirmations that got lost with the connection, but not the sale": 1
+    },
+    {
+      "until all three replicas had everything again, s": 37.2,
+      "sales confirmed": 488,
+      "of them lost": 0,
+      "nobody could sell for, s": 24.1,
+      "confirmations that got lost with the connection, but not the sale": 0
+    },
+    {
+      "until all three replicas had everything again, s": 37.6,
+      "sales confirmed": 705,
+      "of them lost": 0,
+      "nobody could sell for, s": 23.6,
+      "confirmations that got lost with the connection, but not the sale": 2
+    },
+    {
+      "until all three replicas had everything again, s": 37.0,
+      "sales confirmed": 622,
+      "of them lost": 0,
+      "nobody could sell for, s": 23.5,
+      "confirmations that got lost with the connection, but not the sale": 1
+    },
+    {
+      "until all three replicas had everything again, s": 38.6,
+      "sales confirmed": 713,
+      "of them lost": 0,
+      "nobody could sell for, s": 24.8,
+      "confirmations that got lost with the connection, but not the sale": 0
+    }
+  ]
+}

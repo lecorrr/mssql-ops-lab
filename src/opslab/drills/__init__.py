@@ -6,10 +6,16 @@ A drill leaves the lab as it found it. It raises an error if something did not g
 from collections.abc import Callable
 
 from opslab import console, group, lab, replication
+from opslab.drills import outages
 from opslab.errors import LabError
 from opslab.story import Story, save
 
-DRILLS: dict[str, Callable[[Story], None]] = {}
+DRILLS: dict[str, Callable[[Story], None]] = {
+    "planned-move": outages.planned_move,
+    "power-cut": outages.power_cut,
+    "hung-server": outages.hung_server,
+    "cut-off": outages.cut_off,
+}
 
 
 def title(name: str) -> str:
