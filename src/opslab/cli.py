@@ -3,10 +3,12 @@
 import argparse
 import contextlib
 import sys
+import time
 from collections.abc import Callable, Sequence
 
 from opslab import (
     __version__,
+    cashiers,
     console,
     explain,
     history,
@@ -46,6 +48,20 @@ def _load(arguments: argparse.Namespace) -> None:
     history.load(history.SCALES[arguments.scale], replace=arguments.replace)
 
 
+def _sell(arguments: argparse.Namespace) -> None:
+    """Something to look at on the dashboards."""
+    crew = cashiers.Crew(per_second=arguments.per_second)
+    console.say(f"Cashiers sell for {arguments.minutes:g} min. Ctrl+C sends them home earlier.")
+    crew.start()
+    try:
+        time.sleep(arguments.minutes * 60)
+    except KeyboardInterrupt:
+        console.say()
+    finally:
+        report = crew.stop()
+    console.say(f"{report}. Lost: {len(cashiers.missing(report.sales))}")
+
+
 def _prune(_: argparse.Namespace) -> None:
     result = pruning.prune()
     console.say(f"{result.deleted} files with {result.bytes / 1e9:.1f} GB are out of the store, {result.kept} stay")
@@ -71,9 +87,16 @@ def parser() -> argparse.ArgumentParser:
         command.set_defaults(run=run)
         return command
 
+    _to_try(add)
     _every_day(add)
     _to_build(add)
     return top
+
+
+def _to_try(add: Add) -> None:
+    command = add("sell", _sell, "let cashiers sell through the listener")
+    command.add_argument("--minutes", type=_positive, default=10.0)
+    command.add_argument("--per-second", type=_positive, default=20.0, metavar="SALES")
 
 
 def _every_day(add: Add) -> None:
@@ -92,6 +115,13 @@ def _to_build(add: Add) -> None:
 def _add_scale(command: argparse.ArgumentParser) -> None:
     sizes = "; ".join(f"{name}: {scale.text}" for name, scale in history.SCALES.items())
     command.add_argument("--scale", choices=history.SCALES, default="small", help=sizes)
+
+
+def _positive(text: str) -> float:
+    value = float(text)
+    if not 0 < value < 10_000:
+        raise argparse.ArgumentTypeError(f"{text} is not a number between 0 and 10,000")
+    return value
 
 
 def changes_the_lab(parsed: argparse.Namespace) -> bool:

@@ -1,11 +1,13 @@
 """The trade system's database: what its tables are called, whether its books balance, and whether a sale is a sale."""
 
+import json
+import time
 import uuid
 from collections.abc import Iterator
 
 import pytest
 
-from opslab import lab, onec, sql
+from opslab import cashiers, lab, onec, sql
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -87,3 +89,70 @@ def test_a_check_that_stops_in_the_middle_is_written_down_as_failed(toolbox: sql
         assert toolbox.value("SELECT Outcome FROM ops.Run WHERE DatabaseName = %s", (name,)) == "failed"
     finally:
         toolbox.run(f"DROP DATABASE {name}")
+
+
+def test_what_cashiers_confirm_is_in_every_table(toolbox: sql.Session) -> None:
+    crew = cashiers.Crew(cashiers=6, per_second=30)
+    crew.start()
+    time.sleep(4)
+    report = crew.stop()
+    assert len(report.sales) > 60
+    assert not report.errors
+    assert cashiers.missing(report.sales) == []
+    for sale in report.sales[:5]:
+        rows = toolbox.rows(
+            """
+            SELECT D._Fld43 AS total, L.lines, L.total AS of_lines, S.total AS of_sales, G.lines AS goods
+            FROM trade.dbo._Document40 AS D
+            CROSS APPLY (
+                SELECT COUNT(*) AS lines, SUM(_Fld49) AS total
+                FROM trade.dbo._Document40_VT44 WHERE _Document40_IDRRef = D._IDRRef
+            ) AS L
+            CROSS APPLY (
+                SELECT SUM(_Fld84) AS total
+                FROM trade.dbo._AccumRg80 WHERE _RecorderTRef = 0x00000028 AND _RecorderRRef = D._IDRRef
+            ) AS S
+            CROSS APPLY (
+                SELECT COUNT(*) AS lines
+                FROM trade.dbo._AccumRg70 WHERE _RecorderTRef = 0x00000028 AND _RecorderRRef = D._IDRRef
+            ) AS G
+            WHERE D._IDRRef = %s
+            """,
+            (sale.identity,),
+        )
+        assert rows[0]["total"] == rows[0]["of_lines"] == rows[0]["of_sales"]
+        assert rows[0]["lines"] == rows[0]["goods"]
+    toolbox.run("EXEC onec.CheckTotals N'trade'")
+
+
+def test_a_lost_confirmation_does_not_become_a_second_sale() -> None:
+    with sql.connect(lab.LISTENER.name, "trade", user=cashiers.USER) as session:
+        place = session.rows(cashiers.SHOPS)[0]["place"]
+        item = session.rows(cashiers.SHELF, (place,))[0]
+        party = session.value("SELECT _IDRRef FROM dbo._Reference20 WHERE _Code = N'000000001'")
+        line = {"LineNumber": 1, "Item": item["item"].hex(), "Quantity": 1, "Price": str(item["price"])}
+        sale = (uuid.uuid4().bytes, "TEST-000001", place, party, json.dumps([line]))
+        assert session.value(cashiers.SELL, sale) == "sold"
+        assert session.value(cashiers.SELL, sale) == "was there"
+        assert session.value("SELECT COUNT(*) AS n FROM dbo._Document40 WHERE _IDRRef = %s", (sale[0],)) == 1
+
+
+def test_nobody_sells_what_is_not_there() -> None:
+    with sql.connect(lab.LISTENER.name, "trade", user=cashiers.USER) as session:
+        place = session.rows(cashiers.SHOPS)[0]["place"]
+        item = session.rows(cashiers.SHELF, (place,))[0]
+        party = session.value("SELECT _IDRRef FROM dbo._Reference20 WHERE _Code = N'000000001'")
+        line = {"LineNumber": 1, "Item": item["item"].hex(), "Quantity": 1_000_000, "Price": "1.00"}
+        sale = (uuid.uuid4().bytes, "TEST-000002", place, party, json.dumps([line]))
+        assert session.value(cashiers.SELL, sale) == "not enough"
+        assert session.value("SELECT COUNT(*) AS n FROM dbo._Document40 WHERE _IDRRef = %s", (sale[0],)) == 0
+        assert session.value("SELECT @@TRANCOUNT AS n") == 0
+
+
+def test_the_trade_system_owns_its_database_and_no_other() -> None:
+    with sql.connect(lab.LISTENER.name, "trade", user=cashiers.USER) as session:
+        assert session.value("SELECT IS_ROLEMEMBER('db_owner') AS yes") == 1
+        with pytest.raises(sql.SqlError) as error:
+            session.run("SELECT * FROM service.repair.Part")
+        assert error.value.number in {916, 229}
+        assert session.value("SELECT IS_SRVROLEMEMBER('sysadmin') AS yes") == 0

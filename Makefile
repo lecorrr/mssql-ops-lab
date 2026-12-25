@@ -1,15 +1,18 @@
 .DEFAULT_GOAL := help
-.PHONY: help load prune explain secrets packages lint test test-lab check
+.PHONY: help sell load prune explain secrets packages lint test test-lab check
 
 # A global PYTHONPATH, such as the one a sourced ROS 2 setup sets, would put its packages and pytest plugins ahead of
 # the virtual environment's.
 unexport PYTHONPATH
 
 SCALE ?= small
+MINUTES ?= 10
+PER_SECOND ?= 20
 # --locked: exactly the versions in uv.lock, or an error.
 OPSLAB := uv run --locked opslab
 
 help:
+	@echo "sell       let cashiers sell: make sell MINUTES=10 PER_SECOND=20"
 	@echo "load       make a new history of sales: make load SCALE=tiny, small or year"
 	@echo "prune      delete backups that nobody needs any more"
 	@echo "explain    the trade system's tables by the names people know: make explain TABLE=_Document40"
@@ -23,6 +26,9 @@ help:
 
 prune secrets packages:
 	$(OPSLAB) $@
+
+sell:
+	$(OPSLAB) sell --minutes $(MINUTES) --per-second $(PER_SECOND)
 
 load:
 	$(OPSLAB) load --scale $(SCALE) --replace
