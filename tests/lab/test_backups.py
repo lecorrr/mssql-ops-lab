@@ -3,6 +3,8 @@
 import contextlib
 import datetime as dt
 import io
+import re
+import threading
 import time
 import uuid
 from collections.abc import Iterator
@@ -14,7 +16,7 @@ from minio.commonconfig import COMPLIANCE
 from minio.error import S3Error
 from minio.retention import Retention
 
-from opslab import backups, group, lab, sql, store
+from opslab import backups, group, lab, shell, sql, store
 
 COPY = "service_manual_test"
 DELAYED = "service_delayed"
@@ -231,11 +233,149 @@ def test_the_delayed_copy_gets_past_full_backups_on_a_server_that_has_read_nothi
     assert marks_in(toolbox, DELAYED, [first, second]) == {first, second}
 
 
+def files_of(toolbox: sql.Session, copy: str) -> list[str]:
+    """What there is on the disk under the names that only this copy has."""
+    return [
+        row["path"]
+        for folder in ("/sql/data", "/sql/log")
+        for row in toolbox.rows(
+            "SELECT full_filesystem_path AS path FROM sys.dm_os_enumerate_filesystem(%s, %s)", (folder, f"{copy}_*")
+        )
+    ]
+
+
+def begins(toolbox: sql.Session, statement: str, copy: str) -> threading.Thread:
+    """Somebody else runs it. Comes back while it is restoring the copy: the files are there, and the data is not."""
+    who = f"restores {uuid.uuid4().hex[:8]}"
+    # The files of an earlier copy would look like the beginning of this one.
+    toolbox.run("IF DB_ID(%s) IS NOT NULL EXEC bak.DropCopy %s", (copy, copy))
+
+    def work() -> None:
+        with (
+            sql.connect(lab.RECOVERY.name, "dba", name=who, timeout_s=300) as session,
+            contextlib.suppress(sql.SqlError),  # a test may cut it short
+        ):
+            session.run(statement)
+
+    thread = threading.Thread(target=work, name=who)
+    thread.start()
+    until = time.monotonic() + 60
+    while not files_of(toolbox, copy):
+        assert time.monotonic() < until, "nobody began to restore it"
+    return thread
+
+
+@pytest.fixture
+def half_made(toolbox: sql.Session) -> Iterator[threading.Thread]:
+    """The delayed copy while its full backup is being restored. Yields the one who does that."""
+    thread = begins(toolbox, "EXEC bak.RollDelayedCopies @DelayMin = 0", DELAYED)
+    yield thread
+    thread.join(timeout=60)
+    toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+
+
 def last_run(toolbox: sql.Session) -> sql.Row:
     return toolbox.rows(
         "SELECT TOP (1) RunId, Outcome, Detail FROM ops.Run WHERE Task = N'delayed copy' AND DatabaseName = N'service'"
         " ORDER BY RunId DESC"
     )[0]
+
+
+def test_nobody_takes_a_copy_for_finished_that_is_still_being_restored(
+    toolbox: sql.Session, half_made: threading.Thread
+) -> None:
+    """The job came by while a person was making one, and wrote down "succeeded, at 15:38". It was 18:40."""
+    first = last_run(toolbox)
+    assert first["Outcome"] == "running"
+    began = toolbox.value("SELECT SYSDATETIME() AS now")
+    toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+    # The first one may be busy with the next database by now. With this one it has to be through.
+    assert toolbox.value("SELECT Outcome FROM ops.Run WHERE RunId = %s", (first["RunId"],)) == "succeeded"
+    newest = toolbox.value(
+        "SELECT MAX(CompleteUntil) AS at FROM bak.StoredFile WHERE DatabaseName = N'service' AND CompleteUntil < %s",
+        (began.isoformat()[:23],),
+    )
+    assert reached(toolbox) >= newest
+
+
+def cut_short(toolbox: sql.Session, somebody: threading.Thread) -> None:
+    session = toolbox.value("SELECT session_id FROM sys.dm_exec_sessions WHERE program_name = %s", (somebody.name,))
+    assert session, "it was over before anybody could cut it short"
+    toolbox.run(f"KILL {session}")
+    somebody.join(timeout=60)
+
+
+def test_a_copy_whose_restore_was_cut_short_is_made_again(toolbox: sql.Session, half_made: threading.Thread) -> None:
+    """After a power cut there was half a copy, for ever, and the job called that a success every five minutes."""
+    cut_short(toolbox, half_made)
+    with pytest.raises(sql.SqlError, match="was cut short") as error:
+        toolbox.run("EXEC bak.RollCopyForward %s, '9999-12-31'", (DELAYED,))
+    assert error.value.number == 55059
+    toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+    assert last_run(toolbox)["Outcome"] == "succeeded"
+    assert marks_in(toolbox, DELAYED, ["no such code"]) == set()  # it can be read
+
+
+def stray_files(toolbox: sql.Session) -> set[str]:
+    return {row["Path"] for row in toolbox.rows("SELECT Path FROM ops.StrayFile")}
+
+
+def test_dropping_half_a_copy_leaves_no_files(toolbox: sql.Session, half_made: threading.Thread) -> None:
+    """SQL Server drops the database and leaves its files, as large as the real ones. Nobody would ever find them."""
+    cut_short(toolbox, half_made)
+    assert files_of(toolbox, DELAYED)
+    toolbox.run("EXEC bak.DropCopy %s", (DELAYED,))
+    assert files_of(toolbox, DELAYED) == []
+
+
+@pytest.mark.usefixtures("_no_copy_stays")
+def test_a_file_that_was_left_behind_is_in_nobodys_way(service_admin: sql.Session, toolbox: sql.Session) -> None:
+    """Somebody has dropped half a copy by hand. After that no restore worked any more, and nothing said why."""
+    code, moment = mark(service_admin)
+    log_backup()
+    left = f"/sql/data/{COPY}_1.mdf"
+    shell.on_server(lab.RECOVERY.name, f"install --owner=mssql --group=mssql --mode=660 /dev/null {left}")
+    assert files_of(toolbox, COPY) == [left]
+    assert left in stray_files(toolbox)
+    restore(toolbox, moment)
+    assert left not in stray_files(toolbox)
+    assert marks_in(toolbox, COPY, [code]) == {code}
+
+
+@pytest.fixture
+def cannot_be_restored(toolbox: sql.Session) -> Iterator[str]:
+    """Where the data file of the delayed copy belongs there is a folder."""
+    path = f"/sql/data/{DELAYED}_1.mdf"
+    toolbox.run("IF EXISTS (SELECT 1 FROM bak.Copy WHERE CopyName = %s) EXEC bak.DropCopy %s", (DELAYED, DELAYED))
+    shell.on_server(lab.RECOVERY.name, f"mkdir {path}")
+    yield path
+    shell.on_server(lab.RECOVERY.name, f"rmdir {path}")
+    toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+
+
+def test_a_restore_that_fails_says_why(toolbox: sql.Session, cannot_be_restored: str) -> None:
+    """SQL Server says it first, and "is terminating abnormally" last. Only that was handed on."""
+    with pytest.raises(sql.SqlError, match=re.escape(cannot_be_restored)):
+        toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+    run = last_run(toolbox)
+    assert run["Outcome"] == "failed"
+    assert "The history of the Agent's job has the reason" in str(run["Detail"])
+
+
+@pytest.mark.usefixtures("cannot_be_restored")
+def test_one_copy_that_fails_does_not_stop_the_other(toolbox: sql.Session) -> None:
+    """It may do so once. From the next run on it comes last."""
+    before = toolbox.value("SELECT MAX(RunId) AS id FROM ops.Run")
+    for _ in range(2):
+        with pytest.raises(sql.SqlError):
+            toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
+    runs = toolbox.rows(
+        "SELECT DatabaseName, Outcome FROM ops.Run"
+        " WHERE Task = N'delayed copy' AND RunId > %s AND Outcome <> 'running' ORDER BY RunId",
+        (before,),
+    )
+    assert {"DatabaseName": "trade", "Outcome": "succeeded"} in runs
+    assert runs[-1] == {"DatabaseName": "service", "Outcome": "failed"}
 
 
 @pytest.fixture
