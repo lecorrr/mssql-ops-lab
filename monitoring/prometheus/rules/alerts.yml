@@ -111,3 +111,47 @@ groups:
         annotations:
           summary: The replicas do not have the same logins. After a failover somebody could not get in
           runbook: logins-differ
+
+  - name: backups
+    rules:
+      - alert: BackupTooOld
+        expr: mssql_backup_age_seconds > on (server, database, backup) mssql_backup_allowed_age_seconds
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The newest {{ $labels.backup }} backup of {{ $labels.database }} in the store is {{ $value | humanizeDuration }} old"
+          runbook: backup-too-old
+
+      # The job looks for a hole between the log backups. Everything after a hole is lost for a restore.
+      - alert: BackupChainBroken
+        expr: mssql_job_last_failed{agent_job="dba - backup chain"} == 1
+        for: 6m
+        labels: { severity: critical }
+        annotations:
+          summary: A log backup is missing in the store, and nothing after it can be restored
+          runbook: backup-chain-broken
+
+      - alert: RestoreDrillFailed
+        expr: mssql_drill_is_good == 0
+        labels: { severity: critical }
+        annotations:
+          summary: "The last restore of {{ $labels.database }} did not work"
+          runbook: restore-drill-failed
+
+      - alert: DelayedCopyBehind
+        expr: >-
+          mssql_delayed_copy_behind_seconds > on (server, database) (mssql_delayed_copy_wanted_seconds + 1800)
+          and on (server, database) mssql_delayed_copy_is_held == 0
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "The delayed copy of {{ $labels.database }} is {{ $value | humanizeDuration }} behind"
+          runbook: delayed-copy
+
+      - alert: DelayedCopyHeld
+        expr: mssql_delayed_copy_is_held == 1
+        for: 12h
+        labels: { severity: warning }
+        annotations:
+          summary: "The delayed copy of {{ $labels.database }} is still held at a moment. Until it is let go there is no second chance"
+          runbook: delayed-copy

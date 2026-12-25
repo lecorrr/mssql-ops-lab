@@ -221,6 +221,44 @@ CASES = [
         {'mssql_login_checksum{server="sql2"}': "99"},
         {"LoginsDiffer": WARNING},
     ),
+    Case(
+        "log backups stopped, and the last one is eleven minutes old",
+        "6m",
+        {'mssql_backup_age_seconds{backup="log",database="trade",server="sql4"}': "300+15x1000"},
+        {"BackupTooOld": {**CRITICAL, "backup": "log", "database": "trade", "server": "sql4"}},
+    ),
+    Case(
+        "a log backup is missing",
+        "7m",
+        {'mssql_job_last_failed{agent_job="dba - backup chain",server="sql4"}': "1"},
+        {"BackupChainBroken": {**CRITICAL, "agent_job": "dba - backup chain", "server": "sql4"}},
+    ),
+    Case(
+        "a restore did not work",
+        "1m",
+        {'mssql_drill_is_good{database="trade",server="sql4"}': "0"},
+        {"RestoreDrillFailed": {**CRITICAL, "database": "trade", "server": "sql4"}},
+    ),
+    Case(
+        "the delayed copy stands still",
+        "12m",
+        {'mssql_delayed_copy_behind_seconds{database="trade",server="sql4"}': "3700"},
+        {"DelayedCopyBehind": {**WARNING, "database": "trade", "server": "sql4"}},
+    ),
+    Case(
+        "somebody works with the delayed copy",
+        "2h",
+        {
+            'mssql_delayed_copy_behind_seconds{database="trade",server="sql4"}': "9000",
+            'mssql_delayed_copy_is_held{database="trade",server="sql4"}': "1",
+        },
+    ),
+    Case(
+        "somebody forgot the delayed copy",
+        "13h",
+        {'mssql_delayed_copy_is_held{database="trade",server="sql4"}': "1"},
+        {"DelayedCopyHeld": {**WARNING, "database": "trade", "server": "sql4"}},
+    ),
 ]
 
 
