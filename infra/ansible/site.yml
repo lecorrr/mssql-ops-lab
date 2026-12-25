@@ -1,0 +1,9 @@
+# Builds the servers up to a running availability group with nothing in it. It can be run again at any time and then
+# changes only what differs. The databases come afterwards, from db/.
+- name: Prepare every server and install SQL Server
+  hosts: all
+  become: true
+  gather_facts: false
+  vars_files: [../../secrets/lab.yml]
+  roles:
+    - base

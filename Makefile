@@ -23,6 +23,7 @@ lint:
 	uv run --locked ruff format --check .
 	uv run --locked ruff check .
 	uv run --locked mypy
+	cd infra/ansible && uv run --locked ansible-lint --offline
 
 test:
 	uv run --locked pytest -n auto tests/unit

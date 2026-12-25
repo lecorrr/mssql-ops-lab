@@ -1,0 +1,35 @@
+#!/usr/sbin/nft --file
+# {{ ansible_managed }}
+#
+# Only this table is replaced. `flush ruleset`, as in most examples, would take the container's own name resolution
+# with it.
+table inet lab_firewall
+delete table inet lab_firewall
+
+table inet lab_firewall {
+  set replicas {
+    type ipv4_addr
+    elements = { {{ groups['replicas'] | map('extract', hostvars, 'ansible_host') | join(', ') }} }
+  }
+
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    iif lo accept
+    ct state established,related accept
+    ct state invalid drop
+    ip protocol icmp accept
+
+    # Ansible, from the computer that the lab runs on.
+    ip saddr {{ lab_net }}.1 tcp dport 22 accept
+    # Clients, and the other servers: replication, the warehouse.
+    ip saddr {{ lab_net }}.0/24 tcp dport 1433 accept
+{% if inventory_hostname in groups['replicas'] %}
+    # The group's own traffic and the cluster's heartbeat, between its members only.
+    ip saddr @replicas tcp dport 5022 accept
+    ip saddr @replicas udp dport 5405 accept
+{% endif %}
+    # The monitoring reads the cluster's state.
+    ip saddr {{ lab_net }}.0/24 tcp dport 9664 accept
+  }
+}

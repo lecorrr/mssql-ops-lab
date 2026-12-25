@@ -1,0 +1,34 @@
+lab_net: "{{ lookup('ansible.builtin.env', 'LAB_NET', default='10.77.0') }}"
+ansible_host: "{{ lab_net }}.{{ host_number }}"
+
+# The servers' keys are read through Docker when a server is made, so even the first connection knows whom it talks to.
+# A key that has changed stops the run.
+ansible_ssh_common_args: >-
+  -o UserKnownHostsFile="{{ secrets_dir }}/ssh/known_hosts" -o StrictHostKeyChecking=yes
+
+repository: "{{ inventory_dir }}/../.."
+secrets_dir: "{{ repository }}/secrets"
+sql_dir: "{{ repository }}/db/instance"
+
+# The exact builds, from the one file that also says where they come from.
+locked: "{{ lookup('ansible.builtin.file', repository ~ '/infra/packages.json') | from_json }}"
+package_dir: /srv/packages
+# Which of them a new server gets. opslab sets this to what the other servers run.
+engine_build: installed
+
+listener:
+  name: trade-ag
+  address: "{{ lab_net }}.20"
+group_name: trade_ag
+
+# How SQL Server is asked to do things. The password goes through the environment, so that no command line shows it.
+# The certificate is checked: every server trusts the lab's own authority and nobody uses -C.
+sqlcmd:
+  - /opt/mssql-tools18/bin/sqlcmd
+  - -b
+  - -I
+  - -S
+  - localhost
+  - -U
+sql_login: lab_dba
+sql_password: "{{ passwords.lab_dba }}"

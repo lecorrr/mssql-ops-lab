@@ -1,0 +1,17 @@
+# The servers and what each is for. The addresses follow LAB_NET, like those in compose.yaml.
+all:
+  children:
+    # The availability group. Any of the three can be the primary.
+    replicas:
+      hosts:
+        sql1: { node_id: 1, host_number: 11 }
+        sql2: { node_id: 2, host_number: 12 }
+        sql3: { node_id: 3, host_number: 13 }
+    # Outside the group: replication, the warehouse, the delayed copy and the restore drills.
+    recovery:
+      hosts:
+        sql4: { host_number: 14 }
+    # A separate instance for a large database. It exists only while `opslab big` runs.
+    measuring:
+      hosts:
+        big: { host_number: 15 }

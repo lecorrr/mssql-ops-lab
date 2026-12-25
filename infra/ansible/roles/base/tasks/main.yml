@@ -1,0 +1,60 @@
+# What a server needs before SQL Server comes: trust in the lab's authority, the client tools, a firewall and a journal
+# that does not grow without end.
+- name: Trust the lab's certificate authority
+  ansible.builtin.copy:
+    src: "{{ secrets_dir }}/pki/ca.crt"
+    dest: /usr/local/share/ca-certificates/mssql-ops-lab.crt
+    owner: root
+    group: root
+    mode: "0644"
+  register: base_authority
+
+- name: Rebuild the list of trusted authorities # noqa: no-handler
+  ansible.builtin.command: update-ca-certificates
+  when: base_authority is changed
+  changed_when: true
+
+- name: Install the client tools
+  ansible.builtin.apt:
+    deb: "{{ package_dir }}/{{ item.path | basename }}"
+  environment:
+    ACCEPT_EULA: "Y"
+  loop: "{{ locked.files | selectattr('name', 'in', ['msodbcsql18', 'mssql-tools18']) }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Say who may connect to what
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: nft --check --file %s
+  notify: Load the firewall
+
+- name: Start the firewall now and at every boot
+  ansible.builtin.systemd_service:
+    name: nftables
+    enabled: true
+    state: started
+
+- name: Make a folder for the journal's settings
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Without a limit a journal takes a tenth of its disk, up to 4 GB, and here four servers share one disk.
+- name: Keep a few days in the journal and not more
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/size.conf
+    content: |
+      [Journal]
+      SystemMaxUse=500M
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the journal

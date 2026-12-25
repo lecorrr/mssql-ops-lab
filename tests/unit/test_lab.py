@@ -1,5 +1,6 @@
 """compose.yaml, Ansible's inventory and the package itself each know the machines. They have to agree."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,30 @@ from opslab import lab, shell
 from opslab.errors import LabError
 
 COMPOSE = yaml.safe_load((lab.ROOT / "compose.yaml").read_text(encoding="utf-8"))
+
+
+def number_in(address: str) -> int:
+    match = re.fullmatch(r"\$\{LAB_NET:-10\.77\.0\}\.(\d+)", address)
+    assert match, f"{address} does not follow LAB_NET"
+    return int(match[1])
+
+
+def test_the_names_that_the_servers_know() -> None:
+    names = {name: number_in(address) for name, address in COMPOSE["services"]["sql1"]["extra_hosts"].items()}
+    assert names == {machine.name: machine.host_number for machine in (*lab.SERVERS, lab.LISTENER, lab.STORE)}
+
+
+def test_every_server_has_the_same_address_in_the_inventory() -> None:
+    inventory = yaml.safe_load((lab.ANSIBLE / "inventory.yml").read_text(encoding="utf-8"))["all"]["children"]
+    given = {
+        group: {name: host["host_number"] for name, host in content["hosts"].items()}
+        for group, content in inventory.items()
+    }
+    assert given == {
+        "replicas": {machine.name: machine.host_number for machine in lab.REPLICAS},
+        "recovery": {lab.RECOVERY.name: lab.RECOVERY.host_number},
+        "measuring": {lab.BIG.name: lab.BIG.host_number},
+    }
 
 
 def test_every_service_has_a_memory_limit_and_none_starts_with_the_computer() -> None:
