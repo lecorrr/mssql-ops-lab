@@ -20,6 +20,8 @@ uv run opslab status
 
 | What | Page |
 |---|---|
+| There is no primary, or the cluster has no majority | [no-primary](no-primary.md) |
+| One server does not answer | [server-down](server-down.md) |
 | It works, but far too slowly | [slow](slow.md), [blocking](blocking.md) |
 
 ## Work was lost, or could be
@@ -27,6 +29,8 @@ uv run opslab status
 | What | Page |
 |---|---|
 | Somebody changed or deleted the wrong rows | [undo-a-mistake](undo-a-mistake.md) |
+| The primary confirms work that nobody else has | [commits-alone](commits-alone.md) |
+| A replica does not have everything | [replica-not-synchronized](replica-not-synchronized.md) |
 | A page on a disk is damaged | [damaged-page](damaged-page.md) |
 | There is no fresh backup | [backup-too-old](backup-too-old.md) |
 | A log backup is missing | [backup-chain-broken](backup-chain-broken.md) |
