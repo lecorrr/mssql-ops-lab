@@ -23,3 +23,4 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [15 The cluster that took its time](15-the-cluster-that-took-its-time.md) | Ten seconds more in a failover whenever the servers are busy, and after some starts in every one |
 | [18 The store's back door](18-the-stores-back-door.md) | All backups, locked or not, if somebody had taken over a server |
 | [19 The impatient cluster](19-the-impatient-cluster.md) | Four minutes until people could sell again after a real power cut, where a little more than two are enough |
+| [21 The copy that nobody made](21-the-copy-that-nobody-made.md) | A new server that gets no data, and a command that would have waited for ten hours |

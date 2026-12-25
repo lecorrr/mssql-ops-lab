@@ -1,10 +1,14 @@
 """The availability group as an application sees it."""
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from uuid import uuid4
 
 import pytest
 
-from opslab import group, lab, shell, sql
+from opslab import databases, group, lab, shell, sql
+from opslab.errors import LabError
 
 
 def test_the_listener_leads_to_the_primary() -> None:
@@ -61,3 +65,66 @@ def test_the_cluster_starts_after_sql_server(server: str) -> None:
     """It kills a SQL Server that does not answer, and after a power cut that was one on its way up."""
     order = shell.on_server(server, "systemctl show --property After --value pacemaker.service")
     assert "mssql-server.service" in order.split()
+
+
+@contextmanager
+def _in_the_group(name: str) -> Iterator[None]:
+    """A new, empty database on the primary. Without a backup the group would not take it."""
+    backup = f"/sql/work/{name}.bak"
+    with sql.connect(lab.LISTENER.name) as primary:
+        try:
+            primary.run(f"CREATE DATABASE {name}; ALTER DATABASE {name} SET RECOVERY FULL")
+            primary.run(f"BACKUP DATABASE {name} TO DISK = N'{backup}' WITH FORMAT")
+            group.add(name)
+            yield
+        finally:
+            databases.remove_group_database(name)
+            primary.run(f"EXEC sys.xp_delete_files N'{backup}'")
+
+
+@pytest.fixture
+def newcomer() -> Iterator[str]:
+    """A small database that all three replicas have."""
+    name = "newcomer_test"
+    with _in_the_group(name):
+        group.wait_until_synchronized([name], timeout_s=60)
+        yield name
+
+
+def test_a_database_can_leave_the_group_and_is_gone_everywhere(newcomer: str) -> None:
+    """Its copies stay open for another 22 seconds. A DROP that does not wait for that gets error 5061."""
+    databases.remove_group_database(newcomer)
+    for replica in lab.REPLICAS:
+        with sql.connect(replica.name) as session:
+            assert session.value("SELECT COUNT(*) FROM sys.databases WHERE name = %s", (newcomer,)) == 0
+
+
+def test_a_copy_that_sql_server_has_given_up_on_is_said_and_can_be_ordered_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Something else with the same name is in the way on one replica. The repair is the one in the runbook."""
+    name = "in_the_way_test"
+    there = next(replica.name for replica in lab.REPLICAS if replica.name != group.primary())
+    with sql.connect(there) as session:
+        session.run(f"CREATE DATABASE {name}")
+    with _in_the_group(name):
+        with monkeypatch.context() as patch:
+            patch.setattr(group, "GIVE_UP_AFTER_S", 5)
+            with pytest.raises(LabError, match=f"given up on copying {name} on {there}"):
+                group.wait_until_synchronized([name], timeout_s=60)
+        databases.drop(there, name)
+        group.forget_copies(there)
+        group.wait_until_synchronized([name], timeout_s=60)
+
+
+def test_a_server_knows_which_copies_it_has_been_getting_since_its_start() -> None:
+    """That is how a copy that is on its way is told from one that a restart has cut off."""
+    name = f"copy_test_{uuid4().hex[:8]}"  # what a server knows about a name stays until its next start
+    there = next(replica.name for replica in lab.REPLICAS if replica.name != group.primary())
+    assert group.nobody_makes(name, there, has_failed=False), "it has never heard of it"
+    with _in_the_group(name):
+        assert not group.nobody_makes(name, there, has_failed=True), "it has it"
+        with sql.connect(there) as session:
+            session.run(f"ALTER DATABASE [{name}] SET HADR OFF")
+            session.run(f"DROP DATABASE [{name}]")
+        assert not group.nobody_makes(name, there, has_failed=False), "it remembers getting it"

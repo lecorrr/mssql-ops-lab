@@ -1,10 +1,11 @@
 """Before the other servers lose what they have, somebody has to be sure that this one is really alone."""
 
 from contextlib import nullcontext
+from types import SimpleNamespace
 
 import pytest
 
-from opslab import databases, group, packages, rebuild, servers, shell, sql, store
+from opslab import databases, group, install, packages, rebuild, servers, shell, sql, store
 
 NAMES = ("service", "trade")
 
@@ -26,6 +27,44 @@ def done(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr(shell, "on_server", order)
     monkeypatch.setattr(databases, "drop", lambda server, name: orders.append(f"{server}: drop {name}"))
     return orders
+
+
+def _open_databases(monkeypatch: pytest.MonkeyPatch, servers_: dict[str, dict[str, int]]) -> None:
+    """Which databases people can write to on each server, and whether they are in the group. The others are off."""
+
+    def connect(server: str, **_: object) -> object:
+        if server not in servers_:
+            raise sql.SqlError(20009, "nobody answers")
+        rows = [{"name": name, "in_the_group": value} for name, value in servers_[server].items()]
+        return nullcontext(SimpleNamespace(rows=lambda _: rows))
+
+    monkeypatch.setattr(sql, "connect", connect)
+
+
+def test_what_the_old_server_was_getting_is_forgotten_before_a_new_one_comes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The primary was still waiting for the end of a copy, and so the new server got nothing at all."""
+    steps: list[str] = []
+
+    def installed(*, limit: str) -> None:
+        steps.append(f"install the {limit}")
+        raise InterruptedError  # far enough
+
+    _open_databases(monkeypatch, {"sql1": {}})
+    monkeypatch.setattr(packages, "fetch_missing", lambda: steps.append("fetch the packages"))
+    monkeypatch.setattr(group, "primary", lambda: "sql1")
+    monkeypatch.setattr(servers, "destroy", lambda names: steps.append(f"destroy {' '.join(names)}"))
+    monkeypatch.setattr(group, "forget_copies", lambda server: steps.append(f"forget the copies for {server}"))
+    monkeypatch.setattr(servers, "start", lambda names: steps.append(f"start {' '.join(names)}"))
+    monkeypatch.setattr(install, "run", installed)
+    with pytest.raises(InterruptedError):
+        rebuild.replace("sql2", lambda _: None)
+    assert steps == [
+        "fetch the packages",
+        "destroy sql2",
+        "forget the copies for sql2",
+        "start sql2",
+        "install the replicas",
+    ]
 
 
 @pytest.mark.parametrize(

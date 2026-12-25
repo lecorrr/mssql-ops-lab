@@ -50,6 +50,8 @@ def _replace_a_replica(server: str, tell: Callable[[str], object]) -> None:
         with contextlib.suppress(sql.SqlError):
             group.suspend(server)
     servers.destroy([server])
+    # It may have been lost in the middle of a copy. Then the primary would wait for that, and the new one for ever.
+    group.forget_copies(server)
     servers.start([server])
     tell("a new server has the name and the address, and nothing else")
     install.run(limit="replicas")
