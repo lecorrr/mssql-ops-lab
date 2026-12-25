@@ -21,5 +21,12 @@ enabled = true
 [telemetry]
 customerfeedback = false
 
+{% if inventory_hostname in groups['replicas'] %}
+{# Replication sends nothing that is not on every replica yet, and one that is gone does not answer. With this flag it
+   goes on without it. #}
+[traceflag]
+traceflag0 = 1448
+
+{% endif %}
 [EULA]
 accepteula = Y

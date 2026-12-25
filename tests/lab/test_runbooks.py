@@ -11,8 +11,8 @@ from opslab import cli, databases, lab, sql
 FOLDER = lab.ROOT / "docs" / "runbooks"
 # Placeholders for what the reader finds out first, and what only somebody with a damaged server may do.
 NOT_HERE = ("KILL ", "DELETE FROM msdb.dbo.suspect_pages", "SET HADR OFF", "DROP DATABASE")
-# Orders to the group that change nothing as long as all is well. So they can be given here, and not only looked at.
-HARMLESS = ("SET HADR RESUME", "SECONDARIES_TO_COMMIT = 1", "SEEDING_MODE = AUTOMATIC")
+# Orders that change nothing as long as all is well. So they can be given here, and not only looked at.
+HARMLESS = ("SET HADR RESUME", "SECONDARIES_TO_COMMIT = 1", "SEEDING_MODE = AUTOMATIC", "DBCC TRACE")
 PROCEDURE = re.compile(r"EXEC (?:(?P<database>\w+)\.)?(?P<name>\w+\.\w+)(?P<arguments>[^;]*)")
 
 

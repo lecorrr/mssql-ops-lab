@@ -16,16 +16,21 @@ a heartbeat. Only the number and the state of an order leave the group. Names an
 the listener instead of the server that has published (`sp_redirect_publisher`). After a failover the log reader finds
 the new primary with its next attempt, within a minute.
 
+**Nor may a replica that is gone.** Replication sends only what is on all replicas already, so that the website never
+knows more than the next primary. It would wait for a dead one as well, for as long as it is dead. Trace flag 1448 ends
+that: it waits only for those that the group waits for.
+
 **The trade system's database is not published.** The 1C platform builds a table anew when its configuration changes,
 and SQL Server does not drop a table that is published.
 
 **Is it working?** Once a minute the primary writes the time into the heartbeat. Its age on the other side is how far
 the website is behind. That says more than ten counters of the agents, because it goes the same way as everything else.
 
-Three of the [postmortems](postmortems/README.md) are about replication. It is the part of SQL Server that remembers the
+Four of the [postmortems](postmortems/README.md) are about replication. It is the part of SQL Server that remembers the
 most, in the most places: [the forgotten publication](postmortems/04-the-forgotten-publication.md), [the replication
 that only looked fine](postmortems/12-the-replication-that-only-looked-fine.md), [the copy that could not be
-dropped](postmortems/08-the-copy-that-could-not-be-dropped.md). `uv run opslab replicate` makes everything anew, and is usually
+dropped](postmortems/08-the-copy-that-could-not-be-dropped.md), [the website that
+waited](postmortems/24-the-website-that-waited.md). `uv run opslab replicate` makes everything anew, and is usually
 faster than finding out.
 
 ## The warehouse

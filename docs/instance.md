@@ -32,6 +32,7 @@ means building the system databases anew.
 | `cost threshold for parallelism` | 50 | The default of 5 is decades old |
 | `backup checksum default` | on | A damaged page stops the backup, instead of being in every backup from then on |
 | `remote admin connections` | on | The one connection that still works when the server has no threads left |
+| Trace flag 1448 | on, on the replicas | Replication to the website goes on while a replica is missing: [the website that waited](postmortems/24-the-website-that-waited.md) |
 | Network | encryption is forced, TLS 1.2, a certificate from the lab's own authority | Clients check the certificate. Nobody uses "trust server certificate" |
 | `sa` | switched off | It exists on every SQL Server in the world, so it is the first name that is tried |
 

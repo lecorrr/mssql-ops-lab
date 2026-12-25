@@ -6,6 +6,7 @@
     "0.0 s: sql3, the primary, has no power",
     "26.4 s: sql1 is the primary",
     "72.6 s: the mail about it has arrived",
+    "81.9 s: what changes now shows on the website, although sql3 is still away",
     "95.3 s: sql3 has power again",
     "107.2 s: all three replicas have everything again",
     "116.4 s: checked: what changes now shows on the website, and nothing is missing there"

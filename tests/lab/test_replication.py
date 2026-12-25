@@ -49,6 +49,13 @@ def test_every_replica_knows_the_distributor_and_the_subscriber(server: str) -> 
         assert session.value("SELECT COUNT(*) AS n FROM sys.servers WHERE name = %s", (lab.RECOVERY.name,)) == 1
 
 
+@pytest.mark.parametrize("server", [machine.name for machine in lab.REPLICAS])
+def test_the_website_does_not_wait_for_a_replica_that_is_gone(server: str) -> None:
+    """Each may become the primary, and the flag counts there. The drill power-cut shows what it is good for."""
+    with sql.connect(server) as session:
+        assert session.rows("DBCC TRACESTATUS (1448, -1) WITH NO_INFOMSGS")[0]["Status"] == 1
+
+
 def test_the_heartbeat_says_how_far_behind_the_website_is() -> None:
     with sql.connect(lab.RECOVERY.name, "dwh", user="monitoring") as session:
         assert 0 <= session.value("SELECT DelayS FROM mon.WebsiteDelay") < 180

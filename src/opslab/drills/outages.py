@@ -12,6 +12,7 @@ from opslab import (
     packages,
     patch,
     rebuild,
+    replication,
     servers,
     shell,
     sql,
@@ -44,6 +45,9 @@ def power_cut(story: Story) -> None:
         story.measure("until a new primary answered, s", story.tell(f"{new} is the primary"))
         monitoring.wait_for("the mail", lambda: _arrived("ServerDown", before), timeout_s=150)
         story.measure("until the mail about it arrived, s", story.tell("the mail about it has arrived"))
+        group.wait_until_synchronized(lab.GROUP_DATABASES, timeout_s=60, replicas=others(victim))
+        replication.wait_until_equal()
+        story.tell(f"what changes now shows on the website, although {victim} is still away")
         servers.start([victim])
         story.tell(f"{victim} has power again")
         all_is_well(story)

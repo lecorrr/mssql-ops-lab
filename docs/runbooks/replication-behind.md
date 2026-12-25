@@ -18,13 +18,36 @@ uv run opslab sql sql4 "SELECT TOP (20) J.name, H.run_date, H.run_time, H.messag
 uv run opslab sql sql4 "SELECT TOP (10) time, error_code, error_text FROM distribution.dbo.MSrepl_errors ORDER BY time DESC"
 ```
 
+The one that reads the log also keeps a diary:
+
+```bash
+uv run opslab sql sql4 "SELECT TOP (5) time, comments FROM distribution.dbo.MSlogreader_history ORDER BY time DESC"
+```
+
 | What | What to do |
 |---|---|
 | The group has failed over a minute ago | Wait. The agent that reads the log tries again once a minute |
+| "Replicated transactions are waiting for next Log backup or for mirroring partner to catch up" | A replica is missing, and trace flag 1448 is not on. See below |
 | "The publisher is inactive", error 54057 | The distributor has been made anew, and nobody told it that the replicas are allowed to publish. Start again, see below |
 | There are no agents at all, and no errors | A server has been replaced, and the distributor has forgotten the publication together with the old one: [how that happens](../postmortems/04-the-forgotten-publication.md). Start again, see below |
 | A row was not found at the subscriber | Somebody has changed the website's copy. Start again, see below |
 | A login or a connection | `uv run opslab servers` |
+
+## A replica is missing
+
+Then replication waits for it, unless the primary has trace flag 1448. Status 1 means that it is on:
+
+```bash
+uv run opslab sql trade-ag "DBCC TRACESTATUS (1448, -1)"
+```
+
+If nothing comes back, switch it on. It counts at once, without a restart:
+
+```bash
+uv run opslab sql trade-ag "DBCC TRACEON (1448, -1)"
+```
+
+It is in the `mssql.conf` of every replica, so somebody has changed one: `uv run opslab servers` puts it back.
 
 ## Start again
 
