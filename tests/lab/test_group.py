@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from opslab import cluster, databases, group, lab, shell, sql
+from opslab import cluster, databases, group, lab, servers, shell, sql
 from opslab.errors import LabError
 
 
@@ -144,3 +144,19 @@ def test_a_server_knows_which_copies_it_has_been_getting_since_its_start() -> No
             session.run(f"ALTER DATABASE [{name}] SET HADR OFF")
             session.run(f"DROP DATABASE [{name}]")
         assert not group.nobody_makes(name, there, has_failed=False), "it remembers getting it"
+
+
+@pytest.fixture
+def alone() -> Iterator[str]:
+    """A replica that has the note of `recover alone` on its disk. Everything else about it is as usual."""
+    server = lab.REPLICAS[0].name
+    shell.on_server(server, f"touch {servers.ALONE}")
+    yield server
+    shell.on_server(server, f"rm {servers.ALONE}")
+
+
+def test_nobody_starts_the_others_while_one_replica_works_alone(alone: str) -> None:
+    """Two that come back are a majority. They would elect a primary with old data and take the same address."""
+    with pytest.raises(LabError, match=f"recover three {alone}"):
+        servers.start([lab.REPLICAS[1].name])
+    servers.start([alone, lab.RECOVERY.name])

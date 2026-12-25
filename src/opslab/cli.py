@@ -158,6 +158,25 @@ def _replicate(_: argparse.Namespace) -> None:
     console.step("the website has what the service centre has")
 
 
+def _recover_alone(arguments: argparse.Namespace) -> None:
+    others = " and ".join(name for name in REPLICAS if name != arguments.server)
+    console.say(
+        f"{arguments.server} will work without the others. If they come back by themselves, there are two primaries."
+    )
+    console.confirm(f"Type yes if {others} are off and stay off: ", "yes")
+    names = rebuild.go_on_alone(arguments.server, accept_loss=arguments.accept_loss)
+    cluster.wait_for_primary(arguments.server, timeout_s=30)
+    console.step(f"{arguments.server} works alone, with: {', '.join(names)}")
+
+
+def _recover_three(arguments: argparse.Namespace) -> None:
+    others = " and ".join(name for name in REPLICAS if name != arguments.server)
+    console.say(f"This deletes the databases of the group on {others}, and copies those of {arguments.server} there.")
+    console.confirm("Type yes to go on: ", "yes")
+    rebuild.three_again(arguments.server, lab.GROUP_DATABASES)
+    console.step("all three replicas have everything again")
+
+
 def _sell(arguments: argparse.Namespace) -> None:
     """Something to look at on the dashboards."""
     crew = cashiers.Crew(per_second=arguments.per_second)
@@ -248,6 +267,16 @@ def _to_repair(add: Add) -> None:
     add("replicate", _replicate, "forget what was on its way to the website, and make its copy anew")
     command = add("replace", _replace, "build a new server in the place of one that is lost")
     command.add_argument("server", choices=[machine.name for machine in lab.SERVERS])
+    recover = add("recover", _recover_alone, "for when the cluster cannot help itself, see docs/runbooks")
+    ways = recover.add_subparsers(dest="way", required=True)
+    way = ways.add_parser("alone", help="the last server of three goes on without the others")
+    way.set_defaults(run=_recover_alone)
+    way.add_argument("server", choices=REPLICAS)
+    way.add_argument("--accept-loss", action="store_true", help="even if it lacks work that was confirmed")
+    way = ways.add_parser("three", help="build the group again around the server that works alone")
+    way.set_defaults(run=_recover_three)
+    way.add_argument("server", choices=REPLICAS)
+    way = ways.add_parser("from-store", help="all three are lost: new servers, and the databases from their backups")
 
 
 def _to_build(add: Add) -> None:

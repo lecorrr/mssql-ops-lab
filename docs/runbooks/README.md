@@ -22,6 +22,7 @@ uv run opslab status
 |---|---|
 | There is no primary, or the cluster has no majority | [no-primary](no-primary.md) |
 | One server does not answer | [server-down](server-down.md) |
+| Two of the three are gone | [two-servers-gone](two-servers-gone.md) |
 | It works, but far too slowly | [slow](slow.md), [blocking](blocking.md) |
 
 ## Work was lost, or could be

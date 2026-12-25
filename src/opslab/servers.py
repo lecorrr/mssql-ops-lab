@@ -1,6 +1,9 @@
 """Starts the servers and makes them known to Ansible."""
 
+import io
+import tarfile
 import time
+from collections.abc import Iterable
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 
 from opslab import console, lab, shell
@@ -10,6 +13,8 @@ from opslab.errors import LabError
 # waits ten for it (wait-until-ready.sh), so whatever is wrong is known by then.
 BOOT_TIMEOUT_S = 660
 SLOW_AFTER_S = 45
+# A note on the disk of a replica that was told to go on without the others.
+ALONE = "/etc/opslab-works-alone"
 
 
 def wait_for_boot(server: str) -> None:
@@ -61,7 +66,46 @@ def _finish_starting(names: list[str]) -> dict[str, str]:
         return {name: key.result() for name, key in starting.items()}
 
 
+def _keep_cluster_off(names: list[str]) -> None:
+    """Leaves a note in servers that are off, so that they start without their cluster.
+
+    With real machines this is the network cable that stays unplugged until somebody has disabled the services.
+    """
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as content:
+        for unit in ("pacemaker.service", "corosync.service"):
+            link = tarfile.TarInfo(unit)
+            link.type, link.linkname = tarfile.SYMTYPE, "/dev/null"
+            content.addfile(link)
+    for name in names:
+        container = shell.compose("ps", "--all", "--quiet", name).strip()
+        shell.run(["docker", "cp", "-", f"{container}:/etc/systemd/system/"], stdin=archive.getvalue())
+
+
+def works_alone() -> str | None:
+    """The replica that goes on without the others, if there is one. This also finds it while it is switched off."""
+    for replica in lab.REPLICAS:
+        container = shell.compose("ps", "--all", "--quiet", replica.name).strip()
+        if not container:
+            continue
+        try:
+            shell.run(["docker", "cp", f"{container}:{ALONE}", "-"])
+        except shell.CommandError as error:
+            if "Could not find the file" not in error.output:
+                raise
+        else:
+            return replica.name
+    return None
+
+
 def start(names: list[str], *, without_cluster: bool = False) -> None:
+    if without_cluster:
+        _keep_cluster_off(names)
+    elif (alone := works_alone()) and {replica.name for replica in lab.REPLICAS} & set(names) - {alone}:
+        raise LabError(
+            f"{alone} works without the others. If they start now they are a majority, and there are two primaries, one"
+            f" of them with old data. To have all three again: opslab recover three {alone}"
+        )
     lab.PACKAGES.mkdir(exist_ok=True)  # They read it, and do not start without it.
     shell.show(["docker", "compose", "up", "--detach", "--wait", "--quiet-pull", *names])
     keys = _finish_starting(names)
@@ -85,3 +129,19 @@ def destroy(names: list[str]) -> None:
     volumes = shell.run(["docker", "inspect", "--format", disks, *containers]).split()
     shell.compose("rm", "--stop", "--force", *names)
     shell.run(["docker", "volume", "rm", *volumes])
+
+
+def cut_off(server: str, others: Iterable[str]) -> None:
+    """Drops everything between a server and some others, in both directions, like a broken switch between two rooms."""
+    addresses = ", ".join(lab.machine(name).address for name in others)
+    rules = f"""
+table inet drill {{
+  chain input {{ type filter hook input priority -10; policy accept; ip saddr {{ {addresses} }} drop; }}
+  chain output {{ type filter hook output priority -10; policy accept; ip daddr {{ {addresses} }} drop; }}
+}}
+"""
+    shell.on_server(server, "nft --file -", stdin=rules)
+
+
+def reconnect(server: str) -> None:
+    shell.on_server(server, "nft delete table inet drill")

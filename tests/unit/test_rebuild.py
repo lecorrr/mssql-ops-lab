@@ -5,9 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from opslab import databases, group, install, packages, rebuild, servers, shell, sql, store
+from opslab import databases, group, install, lab, packages, rebuild, servers, shell, sql, store
+from opslab.errors import LabError
 
 NAMES = ("service", "trade")
+ALONE = {"service": 0, "trade": 0}  # as `recover alone` leaves it: open, and in no group
 
 
 @pytest.fixture
@@ -36,9 +38,134 @@ def _open_databases(monkeypatch: pytest.MonkeyPatch, servers_: dict[str, dict[st
         if server not in servers_:
             raise sql.SqlError(20009, "nobody answers")
         rows = [{"name": name, "in_the_group": value} for name, value in servers_[server].items()]
-        return nullcontext(SimpleNamespace(rows=lambda _: rows))
+        return nullcontext(SimpleNamespace(rows={rebuild.OPEN_FOR_WORK: rows}.__getitem__))
 
     monkeypatch.setattr(sql, "connect", connect)
+
+
+@pytest.mark.parametrize(
+    ("servers_", "is_alone"),
+    [
+        ({"sql3": ALONE}, True),
+        ({"sql3": ALONE, "sql1": {}, "sql2": {}}, True),  # the others are back, and have nothing that is open
+        ({"sql3": {"service": 1, "trade": 0}, "sql1": {}, "sql2": {}}, True),  # the way back has stopped in the middle
+        ({"sql3": {"service": 1, "trade": 1}, "sql1": {}, "sql2": {}}, False),  # the primary of a group that is well
+        ({"sql3": {}, "sql1": {"service": 1, "trade": 1}, "sql2": {}}, False),  # a secondary, where nobody works
+        ({"sql3": {"service": 0}}, False),
+        # The group was dropped here, and the cluster has made another server the primary.
+        ({"sql3": ALONE, "sql1": {"service": 1, "trade": 1}, "sql2": {}}, False),
+        ({"sql3": ALONE, "sql1": {}, "sql2": {"trade": 0}}, False),
+    ],
+)
+def test_only_a_server_that_works_alone_gets_new_companions(
+    servers_: dict[str, dict[str, int]], is_alone: bool, monkeypatch: pytest.MonkeyPatch, done: list[str]
+) -> None:
+    _open_databases(monkeypatch, servers_)
+    if is_alone:
+        with pytest.raises(LabError, match=r"^sql1: "):
+            rebuild.three_again("sql3", NAMES)
+        assert len(done) > 1
+    else:
+        with pytest.raises(LabError, match="Nothing was done"):
+            rebuild.three_again("sql3", NAMES)
+        assert done == ["start sql3"]
+
+
+def test_the_old_cluster_is_off_before_a_database_is_dropped(monkeypatch: pytest.MonkeyPatch, done: list[str]) -> None:
+    """It would make a server the primary that has just lost its databases. And two that come back are a majority."""
+    _open_databases(monkeypatch, {"sql3": ALONE, "sql1": {}, "sql2": {}})
+    with pytest.raises(LabError):
+        rebuild.three_again("sql3", NAMES)
+    assert done[:2] == ["start sql3", "start sql1 sql2 without their cluster"]
+    assert sorted(done[2:]) == [f"{name}: {rebuild.CLUSTER_OFF}" for name in ("sql1", "sql2", "sql3")]
+
+
+OPEN, CLOSED = "ONLINE", "RESTORING"
+DROP = f"DROP AVAILABILITY GROUP {lab.GROUP}"
+OPEN_BOTH = [f"RESTORE DATABASE [{name}] WITH RECOVERY" for name in NAMES]
+
+
+def _last_server(
+    monkeypatch: pytest.MonkeyPatch, states: dict[str, str], ready: dict[str, int], *, begun: bool = False
+) -> list[str]:
+    """sql3, and nobody else answers. Returns what is done to it from here on."""
+    orders: list[str] = []
+    answers = {
+        rebuild.STATES: [{"name": name, "state": state} for name, state in {"master": OPEN, **states}.items()],
+        rebuild.READY: [{"name": name, "ready": value} for name, value in ready.items()],
+    }
+
+    def connect(server: str, **_: object) -> object:
+        if server != "sql3":
+            raise sql.SqlError(20009, "nobody answers")
+        return nullcontext(SimpleNamespace(rows=answers.__getitem__, run=orders.append))
+
+    monkeypatch.setattr(sql, "connect", connect)
+    monkeypatch.setattr(servers, "works_alone", lambda: "sql3" if begun else None)
+    monkeypatch.setattr(shell, "on_server", lambda server, script: orders.append(f"{server}: {script}"))
+    return orders
+
+
+def test_the_last_server_leaves_the_group_and_opens_what_it_has(monkeypatch: pytest.MonkeyPatch) -> None:
+    orders = _last_server(monkeypatch, dict.fromkeys(NAMES, OPEN), dict.fromkeys(NAMES, 1))
+    assert rebuild.go_on_alone("sql3") == ["service", "trade"]
+    note, *statements, address = orders
+    assert statements == [DROP, *OPEN_BOTH]
+    assert note == f"sql3: touch {servers.ALONE} && {rebuild.CLUSTER_OFF}"
+    assert address.startswith(f"sql3: ip address show to {lab.LISTENER.address} |")
+    assert f"ip address add {lab.LISTENER.address}/24 dev eth0 " in address
+
+
+@pytest.mark.parametrize(
+    ("states", "goes_on_with"),
+    [
+        ({"service": CLOSED, "trade": CLOSED}, OPEN_BOTH),
+        ({"service": OPEN, "trade": CLOSED}, OPEN_BOTH[1:]),
+        ({"service": OPEN, "trade": OPEN}, []),  # only the address was missing
+    ],
+)
+def test_what_was_interrupted_goes_on(
+    monkeypatch: pytest.MonkeyPatch, states: dict[str, str], goes_on_with: list[str]
+) -> None:
+    """The group was gone and the databases closed, and the second attempt said that there was nothing to open."""
+    orders = _last_server(monkeypatch, states, {}, begun=True)
+    assert rebuild.go_on_alone("sql3") == ["service", "trade"]
+    assert orders[1:-1] == goes_on_with
+
+
+@pytest.mark.parametrize(
+    ("states", "ready", "options", "reason"),
+    [
+        (dict.fromkeys(NAMES, OPEN), {"service": 1, "trade": 0}, {}, "confirmed work is missing in: trade"),
+        # Somebody has dropped the group, and nobody has looked before whether this server had everything.
+        (dict.fromkeys(NAMES, CLOSED), {}, {}, "nobody can say"),
+        ({}, {}, {"accept_loss": True}, "has no database of the group"),
+    ],
+)
+def test_a_server_that_may_lack_confirmed_work_does_not_go_on(
+    monkeypatch: pytest.MonkeyPatch,
+    states: dict[str, str],
+    ready: dict[str, int],
+    options: dict[str, bool],
+    reason: str,
+) -> None:
+    orders = _last_server(monkeypatch, states, ready)
+    with pytest.raises(LabError, match=reason):
+        rebuild.go_on_alone("sql3", **options)
+    assert orders == []
+
+
+def test_whoever_may_decide_it_can_accept_the_loss(monkeypatch: pytest.MonkeyPatch) -> None:
+    orders = _last_server(monkeypatch, dict.fromkeys(NAMES, OPEN), {"service": 1, "trade": 0})
+    rebuild.go_on_alone("sql3", accept_loss=True)
+    assert orders[1:-1] == [DROP, *OPEN_BOTH]
+
+
+def test_nobody_goes_on_alone_while_another_server_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    orders = _last_server(monkeypatch, dict.fromkeys(NAMES, OPEN), dict.fromkeys(NAMES, 1))
+    with pytest.raises(LabError, match="sql3 still answers"):
+        rebuild.go_on_alone("sql2")
+    assert orders == []
 
 
 def test_what_the_old_server_was_getting_is_forgotten_before_a_new_one_comes(monkeypatch: pytest.MonkeyPatch) -> None:
