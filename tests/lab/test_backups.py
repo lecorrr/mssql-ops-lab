@@ -143,6 +143,27 @@ def test_a_log_backup_with_nothing_new_in_it_is_no_missing_piece(toolbox: sql.Se
         toolbox.run("DELETE FROM bak.StoredFile WHERE Url LIKE '%.behind'")
 
 
+@pytest.mark.parametrize("state", ["standby", "restoring"])
+@pytest.mark.usefixtures("_no_copy_stays")
+def test_a_copy_of_the_published_database_can_be_dropped(toolbox: sql.Session, state: str) -> None:
+    """On standby the copy says that it is published too, and SQL Server does not drop what is published."""
+    for kind in ("FULL", "LOG"):
+        backups.back_up(kind, "service")
+    backups.refresh_catalog()
+    toolbox.run("EXEC bak.RestoreCopy N'service', %s, @Purpose = 'delayed'", (COPY,))
+    if state == "restoring":
+        toolbox.run("EXEC bak.ReadHeaders N'service'")
+        url = toolbox.value("SELECT Url FROM bak.Chain(N'service', NULL) WHERE StepNo = 2")
+        toolbox.run(f"RESTORE LOG [{COPY}] FROM URL = '{url}' WITH NORECOVERY")
+    copy = "SELECT is_published, is_in_standby, state_desc AS state FROM sys.databases WHERE name = %s"
+    found = toolbox.rows(copy, (COPY,))[0]
+    assert found["is_published"]
+    assert ("standby" if found["is_in_standby"] else found["state"].lower()) == state
+
+    toolbox.run("EXEC bak.DropCopy %s", (COPY,))
+    assert toolbox.rows(copy, (COPY,)) == []
+
+
 @pytest.mark.parametrize("name", ["dba", "master"])
 def test_a_restore_never_replaces_a_database_it_did_not_make(toolbox: sql.Session, name: str) -> None:
     with pytest.raises(sql.SqlError) as error:

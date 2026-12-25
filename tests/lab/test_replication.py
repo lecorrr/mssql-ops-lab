@@ -3,6 +3,8 @@
 import time
 import uuid
 
+import pytest
+
 from opslab import lab, replication, sql
 
 
@@ -23,10 +25,49 @@ def test_a_new_order_shows_on_the_website(service: sql.Session) -> None:
     assert set(found[0]) == {"OrderNumber", "Status", "Meaning", "ChangedAt"}, "nothing about the customer"
 
 
+def test_the_agents_are_sent_to_the_listener_from_the_server_that_published() -> None:
+    """A redirect for another server would go unnoticed until the first failover."""
+    with sql.connect(lab.RECOVERY.name) as session:
+        rows = session.rows(
+            "SELECT S.srvname AS publisher, R.redirected_publisher AS sent_to"
+            " FROM distribution.dbo.MSpublications AS P"
+            " INNER JOIN distribution.dbo.MSreplservers AS S ON S.srvid = P.publisher_id"
+            " LEFT JOIN distribution.dbo.MSredirected_publishers AS R"
+            "  ON R.original_publisher = S.srvname AND R.publisher_db = P.publisher_db"
+        )
+    assert [row["sent_to"] for row in rows] == [lab.LISTENER.name]
+
+
 def test_nothing_else_is_different() -> None:
     assert replication.wait_until_equal(30) < 30
+
+
+@pytest.mark.parametrize("server", [machine.name for machine in lab.REPLICAS])
+def test_every_replica_knows_the_distributor_and_the_subscriber(server: str) -> None:
+    with sql.connect(server) as session:
+        assert session.value("SELECT COUNT(*) AS n FROM sys.servers WHERE is_distributor = 1") == 1
+        assert session.value("SELECT COUNT(*) AS n FROM sys.servers WHERE name = %s", (lab.RECOVERY.name,)) == 1
 
 
 def test_the_heartbeat_says_how_far_behind_the_website_is() -> None:
     with sql.connect(lab.RECOVERY.name, "dwh", user="monitoring") as session:
         assert 0 <= session.value("SELECT DelayS FROM mon.WebsiteDelay") < 180
+
+
+def test_a_publication_that_the_distributor_has_forgotten_is_made_again() -> None:
+    """What a new server does to it that has the name of the one that published once.
+
+    sp_adddistributor on the new server calls exactly this procedure here. There is no error, and nothing arrives.
+    """
+    known = "SELECT COUNT(*) FROM distribution.dbo.MSpublications"
+    with sql.connect(lab.RECOVERY.name, "distribution") as session:
+        publisher = session.value(
+            "SELECT S.srvname FROM dbo.MSpublications AS P"
+            " INNER JOIN dbo.MSreplservers AS S ON S.srvid = P.publisher_id"
+        )
+        session.run("EXEC sys.sp_MSdistpublisher_cleanup @publisher = %s", (publisher,))
+        assert session.value(known) == 0
+    replication.deploy()
+    with sql.connect(lab.RECOVERY.name) as session:
+        assert session.value(known) == 1
+    replication.wait_until_equal()
