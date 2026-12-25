@@ -16,6 +16,23 @@ def test_the_listener_leads_to_the_primary() -> None:
         assert session.value("SELECT @@SERVERNAME AS name") == group.primary()
 
 
+def test_reports_go_to_a_secondary() -> None:
+    with sql.connect(lab.LISTENER.name, "service", read_only=True) as session:
+        server = session.value("SELECT @@SERVERNAME AS name")
+        assert server != group.primary()
+        with pytest.raises(sql.SqlError, match="read-only") as error:
+            session.run("DELETE FROM repair.Part WHERE PartId = 0")
+        assert error.value.number == 3906
+
+
+def test_reports_share_the_secondaries() -> None:
+    def server() -> str:
+        with sql.connect(lab.LISTENER.name, "service", read_only=True) as session:
+            return str(session.value("SELECT @@SERVERNAME AS name"))
+
+    assert {server() for _ in range(4)} == {replica.name for replica in lab.REPLICAS} - {group.primary()}
+
+
 def test_two_servers_have_every_commit() -> None:
     """With one required secondary a commit waits for a second server, so one of them can burn down."""
     assert group.secondaries_needed() == 1
@@ -81,6 +98,17 @@ def test_the_cluster_starts_after_sql_server(server: str) -> None:
     """It kills a SQL Server that does not answer, and after a power cut that was one on its way up."""
     order = shell.on_server(server, "systemctl show --property After --value pacemaker.service")
     assert "mssql-server.service" in order.split()
+
+
+@pytest.mark.parametrize("server", [replica.name for replica in lab.REPLICAS])
+def test_only_a_server_without_a_primary_closes_its_databases_before_the_cluster_starts(server: str) -> None:
+    """After a power cut of all servers it has to. When only the cluster is started again it would be an outage.
+
+    What it does without a primary shows in the drill `blackout`.
+    """
+    before = "/usr/local/sbin/offline-without-primary.sh"
+    assert before in shell.on_server(server, "systemctl show --property ExecStartPre --value pacemaker.service")
+    assert shell.on_server(server, before).strip() == "Nothing to do"
 
 
 @contextmanager

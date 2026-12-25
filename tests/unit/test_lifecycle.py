@@ -5,8 +5,27 @@ from pathlib import Path
 
 import pytest
 
-from opslab import lab, lifecycle, room, shell, turn
+from opslab import cluster, group, lab, lifecycle, monitoring, room, servers, shell, store, turn
 from opslab.errors import LabError
+
+
+def test_the_monitoring_is_there_when_a_copy_does_not_come(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It used to be started last, so it was off in the one case in which somebody would have looked at it."""
+    started: list[str] = []
+    monkeypatch.setattr(room, "check", lambda _: None)
+    monkeypatch.setattr(servers, "exist", lambda: True)
+    monkeypatch.setattr(store, "start", lambda: started.append("store"))
+    monkeypatch.setattr(servers, "start", lambda _: started.append("servers"))
+    monkeypatch.setattr(cluster, "wait_for_primary", lambda **_: "sql1")
+    monkeypatch.setattr(monitoring, "start", lambda: started.append("monitoring"))
+
+    def in_vain(*_: object, **__: object) -> None:
+        raise LabError("Not synchronized after 600 s: trade on sql3")
+
+    monkeypatch.setattr(group, "wait_until_synchronized", in_vain)
+    with pytest.raises(LabError, match="trade on sql3"):
+        lifecycle.start()
+    assert started == ["store", "servers", "monitoring"]
 
 
 def test_nobody_is_told_that_less_than_nothing_is_free_again(monkeypatch: pytest.MonkeyPatch) -> None:

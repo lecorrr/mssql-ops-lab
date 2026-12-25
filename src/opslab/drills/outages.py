@@ -15,6 +15,7 @@ from opslab import (
     servers,
     shell,
     sql,
+    store,
     warehouse,
 )
 from opslab.drills.common import all_is_well, others, sales
@@ -105,6 +106,20 @@ def two_down(story: Story) -> None:
 
         story.tell(f"{first} and {second} get power again, and their cluster is kept off")
         rebuild.three_again(last, names)
+        all_is_well(story)
+
+
+def blackout(story: Story) -> None:
+    """All servers and the store lose their power at the same moment, and get it back"""
+    names = [server.name for server in lab.SERVERS]
+    with sales(story):
+        shell.compose("kill", lab.STORE.name, *names)
+        story.restart_clock("nothing has power any more")
+        store.start()
+        servers.start(names)
+        story.tell("the power is back, and SQL Server answers everywhere")
+        new = cluster.wait_for_primary(timeout_s=300)
+        story.measure("until there was a primary, s", story.tell(f"{new} is the primary"))
         all_is_well(story)
 
 

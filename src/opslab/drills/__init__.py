@@ -16,6 +16,7 @@ DRILLS: dict[str, Callable[[Story], None]] = {
     "hung-server": outages.hung_server,
     "cut-off": outages.cut_off,
     "two-down": outages.two_down,
+    "blackout": outages.blackout,
     "group-dropped": outages.group_dropped,
     "all-lost": outages.all_lost,
     "new-server": outages.new_server,
