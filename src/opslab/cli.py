@@ -22,6 +22,7 @@ from opslab import (
     shell,
     sql,
     ssis,
+    status,
     store,
     turn,
     up,
@@ -80,6 +81,15 @@ def _purge(arguments: argparse.Namespace) -> None:
         f"What all projects share is still there: {lifecycle.build_cache()} that Docker keeps from building images "
         "(docker builder prune) and what uv has downloaded (uv cache clean)."
     )
+
+
+def _status(_: argparse.Namespace) -> None:
+    for part in status.read():
+        console.say(f"\n{part.title}")
+        if part.rows:
+            console.table(part.header, part.rows)
+        else:
+            console.say("nothing")
 
 
 def _load(arguments: argparse.Namespace) -> None:
@@ -183,6 +193,7 @@ def _to_try(add: Add) -> None:
 
 
 def _every_day(add: Add) -> None:
+    add("status", _status, "one look at everything")
     command = add("sql", _sql, "run a statement on a server, or open sqlcmd there")
     command.add_argument("server", choices=[machine.name for machine in (*lab.SERVERS, lab.LISTENER, lab.BIG)])
     command.add_argument("statement", nargs="?")
