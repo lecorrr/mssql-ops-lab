@@ -24,3 +24,4 @@
   vars_files: [../../secrets/lab.yml]
   roles:
     - recovery
+    - integration

@@ -14,6 +14,7 @@ from opslab import (
     history,
     packages,
     pruning,
+    replication,
     store,
     turn,
     vault,
@@ -46,6 +47,13 @@ def _load(arguments: argparse.Namespace) -> None:
         console.say("This deletes the trade system's database with every sale in it, and makes a new history.")
         console.confirm("Type yes to go on: ", "yes")
     history.load(history.SCALES[arguments.scale], replace=arguments.replace)
+
+
+def _replicate(_: argparse.Namespace) -> None:
+    replication.start_over()
+    console.step("replication has started again")
+    replication.wait_until_equal()
+    console.step("the website has what the service centre has")
 
 
 def _sell(arguments: argparse.Namespace) -> None:
@@ -89,6 +97,7 @@ def parser() -> argparse.ArgumentParser:
 
     _to_try(add)
     _every_day(add)
+    _to_repair(add)
     _to_build(add)
     return top
 
@@ -101,6 +110,10 @@ def _to_try(add: Add) -> None:
 
 def _every_day(add: Add) -> None:
     add("prune", _prune, "delete backups from the store that nobody needs any more")
+
+
+def _to_repair(add: Add) -> None:
+    add("replicate", _replicate, "forget what was on its way to the website, and make its copy anew")
 
 
 def _to_build(add: Add) -> None:

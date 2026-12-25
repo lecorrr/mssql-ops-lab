@@ -1,0 +1,8 @@
+# Integration Services with the packages that fill the warehouse, and what replication needs on the distributor.
+- name: Make the folder that replication puts its snapshots in
+  ansible.builtin.file:
+    path: /var/opt/mssql/repldata
+    state: directory
+    owner: mssql
+    group: mssql
+    mode: "0750"

@@ -1,0 +1,2 @@
+# Built by `make ssis` from src/opslab/ssis.py.
+integration_packages: [Dimensions, Sales, SupplierPrices]
