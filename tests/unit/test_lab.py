@@ -10,12 +10,23 @@ from opslab import lab, shell
 from opslab.errors import LabError
 
 COMPOSE = yaml.safe_load((lab.ROOT / "compose.yaml").read_text(encoding="utf-8"))
+MACHINES = (*lab.SERVERS, lab.BIG, lab.STORE, lab.GRAFANA, lab.PROMETHEUS, lab.ALERTMANAGER, lab.MAILBOX)
 
 
 def number_in(address: str) -> int:
     match = re.fullmatch(r"\$\{LAB_NET:-10\.77\.0\}\.(\d+)", address)
     assert match, f"{address} does not follow LAB_NET"
     return int(match[1])
+
+
+def test_every_machine_has_the_same_address_in_compose() -> None:
+    given = {
+        name: number_in(service["networks"]["servers"]["ipv4_address"])
+        for name, service in COMPOSE["services"].items()
+        if isinstance(service["networks"], dict)
+    }
+    del given["sql-exporter"]  # only Prometheus talks to it, by its name
+    assert given == {machine.name: machine.host_number for machine in MACHINES}
 
 
 def test_the_names_that_the_servers_know() -> None:
@@ -43,6 +54,14 @@ def test_every_service_has_a_memory_limit_and_none_starts_with_the_computer() ->
         assert service["restart"] in ("no", "on-failure"), name
 
 
+def test_docker_makes_no_folder_here() -> None:
+    """It made packages/ for the first server of a fresh clone, as root, and nothing could be downloaded into it."""
+    mounts = [mount for service in COMPOSE["services"].values() for mount in service.get("volumes", [])]
+    of_the_packages = [mount for mount in mounts if "packages" in str(mount)]
+    assert len(of_the_packages) == len((*lab.SERVERS, lab.BIG))
+    assert all(mount["bind"] == {"create_host_path": False} for mount in of_the_packages)
+
+
 def test_no_port_is_published() -> None:
     assert [name for name, service in COMPOSE["services"].items() if "ports" in service] == []
 
@@ -51,6 +70,12 @@ def test_every_foreign_image_is_pinned() -> None:
     foreign = {name: service["image"] for name, service in COMPOSE["services"].items() if "build" not in service}
     assert foreign
     assert [name for name, image in foreign.items() if not re.search(r":[\w.-]+@sha256:[0-9a-f]{64}$", image)] == []
+
+
+def test_the_image_that_is_built_here_is_not_looked_for_elsewhere() -> None:
+    """Nobody owns its name on Docker Hub, so anybody could take it, and would then run in every server."""
+    own = {name: service.get("pull_policy") for name, service in COMPOSE["services"].items() if "build" in service}
+    assert own == {server.name: "never" for server in (*lab.SERVERS, lab.BIG)}
 
 
 def test_the_network_follows_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -97,6 +97,16 @@ services:
     networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.14" } }
     volumes: ["sql4-system:/var/opt/mssql", "sql4-data:/sql", *packages]
 
+  # A separate instance for a database of many gigabytes. `make big` starts it, measures and deletes it again.
+  big:
+    <<: *server
+    profiles: [big]
+    hostname: big
+    mem_limit: "${BIG_MEMORY_MB:-6144}m"
+    memswap_limit: "${BIG_MEMORY_MB:-6144}m"
+    networks: { servers: { ipv4_address: "${LAB_NET:-10.77.0}.15" } }
+    volumes: ["big-system:/var/opt/mssql", "big-data:/sql", *packages]
+
   # Where the backups go. SQL Server speaks S3, but only over TLS and only to a certificate it trusts.
   # Only the S3 part is on the network. The others ask nobody for a key, and whoever reaches them can delete every
   # backup, locked or not. So they listen where only the store itself can hear them.
@@ -283,5 +293,7 @@ volumes:
   sql3-data:
   sql4-system:
   sql4-data:
+  big-system:
+  big-data:
   s3-data:
   prometheus-data:

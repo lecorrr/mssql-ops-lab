@@ -8,6 +8,7 @@ from collections.abc import Callable, Sequence
 
 from opslab import (
     __version__,
+    big,
     cases,
     cashiers,
     cluster,
@@ -233,6 +234,14 @@ def _case(arguments: argparse.Namespace) -> None:
             console.say(f"{what} {value}")
 
 
+def _big(arguments: argparse.Namespace) -> None:
+    found = big.run(arguments.gb, console.step, keep=arguments.keep)
+    rows = [(each.task, each.usual, f"{each.usual_s:,.1f} s", each.better, f"{each.better_s:,.1f} s") for each in found]
+    console.table(("task", "the usual way", "", "the way for a large database", ""), rows)
+    for note in filter(None, (each.note for each in found)):
+        console.say(note)
+
+
 def _patch(arguments: argparse.Namespace) -> None:
     patch.roll(install.build_in_use() if arguments.to == "same" else arguments.to)
 
@@ -300,6 +309,9 @@ def _to_try(add: Add) -> None:
     command.add_argument("--times", type=_times, default=1, metavar="N", help="one run alone can be a lucky one")
     command = add("case", _case, "a slow query, its repair and both times; without a name: list the cases")
     command.add_argument("name", nargs="?", choices=[*cases.CASES, "all"])
+    command = add("big", _big, "measure what changes with a large database, on an instance that is deleted afterwards")
+    command.add_argument("--gb", type=_positive, default=120.0, metavar="GIGABYTES")
+    command.add_argument("--keep", action="store_true", help="do not delete the instance at the end")
 
 
 def _every_day(add: Add) -> None:

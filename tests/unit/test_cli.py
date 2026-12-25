@@ -17,6 +17,23 @@ def _a_turn_of_its_own(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(turn, "NOTE", tmp_path / "lock")
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        [], ["drill", "earthquake"], ["sell", "--minutes", "0"], ["sell", "--per-second", "-5"],
+        ["sell", "--minutes", "nan"], ["big", "--gb", "inf"], ["patch", "--to", "latest"], ["sql", "sql9"], ["replace"],
+        ["recover"], ["load", "--scale", "huge"], ["drill", "power-cut", "--times", "0"],
+        ["drill", "power-cut", "--times", "2.5"],
+    ],
+    ids=" ".join,
+)  # fmt: skip
+def test_what_makes_no_sense_is_refused(arguments: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as refused:
+        cli.parser().parse_args(arguments)
+    assert refused.value.code == 2
+    assert "usage: opslab" in capsys.readouterr().err
+
+
 def test_an_error_of_the_lab_is_one_line_and_an_exit_code(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -67,6 +84,23 @@ def test_two_commands_do_not_change_the_lab_at_the_same_time(
     assert "another command is changing the lab: drill, since" in capsys.readouterr().err
     assert cli.main(["start"]) == 0
     assert done == ["start"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "changes"),
+    [
+        (["up"], True), (["start"], True), (["stop"], True), (["purge"], True), (["servers"], True), (["load"], True),
+        (["drill"], False), (["drill", "power-cut"], True), (["case"], False), (["case", "sniffing"], True),
+        (["move"], True), (["patch"], True), (["replicate"], True), (["replace", "sql2"], True),
+        (["recover", "alone", "sql3"], True), (["recover", "three", "sql3"], True), (["recover", "from-store"], True),
+        (["sell"], False), (["big"], False), (["status"], False), (["verify"], False), (["sql", "sql1"], False),
+        (["shell", "sql1"], False), (["prune"], False), (["explain"], False), (["packages"], False),
+        (["secrets"], False), (["ssis"], False), (["dashboards"], False), (["numbers"], False),
+    ],
+    ids=lambda value: " ".join(value) if isinstance(value, list) else "",
+)  # fmt: skip
+def test_who_has_to_wait_for_a_turn(arguments: list[str], changes: bool) -> None:
+    assert cli.changes_the_lab(cli.parser().parse_args(arguments)) == changes
 
 
 @pytest.mark.parametrize("answer", ["", "y", "YES", "no"])
