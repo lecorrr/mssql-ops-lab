@@ -32,3 +32,8 @@ def describe_all(files: Iterable[store.StoredFile]) -> list[dict[str, object]]:
 
 def read() -> list[dict[str, object]]:
     return describe_all(store.files())
+
+
+def with_full_backup() -> set[object]:
+    """The databases that can be brought back at all. Every restore begins with a full backup."""
+    return {backup["database"] for backup in read() if backup["kind"] == "full"}

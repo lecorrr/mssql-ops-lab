@@ -5,7 +5,21 @@ from types import SimpleNamespace
 
 import pytest
 
-from opslab import databases, group, install, lab, packages, rebuild, replication, servers, shell, sql, store
+from opslab import (
+    catalog,
+    databases,
+    group,
+    install,
+    lab,
+    packages,
+    rebuild,
+    replication,
+    servers,
+    shell,
+    sql,
+    store,
+    vault,
+)
 from opslab.errors import LabError
 
 NAMES = ("service", "trade")
@@ -223,12 +237,47 @@ def test_what_the_old_server_was_getting_is_forgotten_before_a_new_one_comes(mon
     ]
 
 
+def _store(monkeypatch: pytest.MonkeyPatch, saved: dict[str, str]) -> None:
+    """A store that has these backups, by database and kind."""
+    monkeypatch.setattr(vault, "load", dict)
+    monkeypatch.setattr(store, "start", lambda: None)
+    monkeypatch.setattr(catalog, "read", lambda: [{"database": name, "kind": kind} for name, kind in saved.items()])
+
+
+@pytest.mark.parametrize(
+    ("saved", "missing"),
+    [({}, "service or trade"), ({"service": "full"}, "trade"), ({"service": "full", "trade": "log"}, "trade")],
+)
+def test_the_old_servers_are_not_thrown_away_for_an_empty_store(
+    monkeypatch: pytest.MonkeyPatch, done: list[str], saved: dict[str, str], missing: str
+) -> None:
+    """It used to find that out after it had destroyed them."""
+    _store(monkeypatch, saved)
+    monkeypatch.setattr(servers, "destroy", lambda _: done.append("destroy"))
+    with pytest.raises(LabError, match=f"^Nothing was done: the store has no full backup of {missing}$"):
+        rebuild.from_the_store(lambda _: None)
+    assert done == []
+
+
+def test_without_the_passwords_the_old_servers_stay_too(monkeypatch: pytest.MonkeyPatch, done: list[str]) -> None:
+    def fail() -> None:
+        raise LabError("lab.yml is missing")
+
+    monkeypatch.setattr(vault, "load", fail)
+    monkeypatch.setattr(store, "start", lambda: done.append("start the store"))
+    monkeypatch.setattr(servers, "destroy", lambda _: done.append("destroy"))
+    with pytest.raises(LabError, match="is missing"):
+        rebuild.from_the_store(lambda _: None)
+    assert done == []
+
+
 @pytest.mark.parametrize("is_known", [True, False])
 def test_after_the_worst_day_the_servers_are_not_older_than_the_backups(
     monkeypatch: pytest.MonkeyPatch, is_known: bool
 ) -> None:
     """With all four gone nobody could say which build had been running, and they came back with the oldest one."""
     oldest, newest = install.BUILDS[0], install.BUILDS[-1]
+    _store(monkeypatch, dict.fromkeys(lab.GROUP_DATABASES, "full"))
 
     def build_of(server: str) -> str:
         if server == lab.RECOVERY.name and is_known:

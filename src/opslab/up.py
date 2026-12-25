@@ -71,7 +71,7 @@ def expect_nothing_lost(there: Collection[str]) -> None:
     That would make new databases with nothing in them, and from then on the newest backups in the store are theirs.
     So it is refused, unless the servers still have the databases.
     """
-    saved = {backup["database"] for backup in catalog.read() if backup["kind"] == "full"}
+    saved = catalog.with_full_backup()
     if lost := [name for name in lab.GROUP_DATABASES if name in saved and name not in there]:
         raise LabError(
             f"No server has {' or '.join(lost)}, and the store has backups. If the servers were lost, bring them back "

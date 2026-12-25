@@ -24,6 +24,7 @@ from opslab import (
     shell,
     sql,
     store,
+    vault,
     warehouse,
 )
 from opslab.errors import LabError
@@ -207,6 +208,13 @@ def from_the_store(tell: Callable[[str], object]) -> dict[str, dt.datetime]:
     All it needs is the store, secrets/ and this repository. Returns the moment that each database has reached. From
     then on people can work, and fill_the_group gives the other two their copies.
     """
+    # What is still on the old servers is thrown away below. This is the last moment to find out that nobody has the
+    # passwords, or that the store is empty.
+    vault.load()
+    store.start()
+    saved = catalog.with_full_backup()
+    if missing := [name for name in lab.GROUP_DATABASES if name not in saved]:
+        raise LabError(f"Nothing was done: the store has no full backup of {' or '.join(missing)}")
     packages.fetch_missing()
     replicas = [replica.name for replica in lab.REPLICAS]
     # If the recovery server is gone too, nobody knows which build made the backups. The newest one is never too old.

@@ -23,7 +23,8 @@ keep the receipts of that time.
 uv run opslab recover from-store
 ```
 
-It makes three new servers, installs SQL Server and the cluster, restores the databases on the first one to the last
+It begins only if the store has a full backup of both databases, because it throws away what is left of the old servers.
+Then it makes three new ones, installs SQL Server and the cluster, restores the databases on the first one to the last
 moment that the store has, and gives the other two their copies. People can work as soon as the databases are open on
 the first one. After that the website's copy and the warehouse are started again from the beginning, because the history
 that they remember ended with the old servers.

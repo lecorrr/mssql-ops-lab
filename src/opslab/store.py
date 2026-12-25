@@ -4,6 +4,7 @@ SQL Server writes into the bucket with a key that cannot do much. This is the op
 locks it and lists what is in it, which is all there is to start from when every server is gone.
 """
 
+import contextlib
 import datetime as dt
 import json
 from collections.abc import Iterator
@@ -12,10 +13,11 @@ from dataclasses import dataclass
 import urllib3
 from minio import Minio
 from minio.commonconfig import COMPLIANCE
-from minio.error import S3Error
+from minio.error import MinioException, S3Error
 from minio.objectlockconfig import DAYS, ObjectLockConfig
 
 from opslab import lab, shell, vault
+from opslab.errors import LabError
 
 # Nobody can delete a backup before this, not even the operator. The lock is measured in days, and one is enough to
 # show it. A company would take as long as it keeps its backups.
@@ -61,6 +63,15 @@ def client(user: str = "operator") -> Minio:
     )
 
 
+@contextlib.contextmanager
+def _errors_in_words() -> Iterator[None]:
+    try:
+        yield
+    except (MinioException, urllib3.exceptions.HTTPError) as error:
+        raise LabError(f"The store at {lab.STORE.address} has not done it: {error}") from error
+
+
+@_errors_in_words()
 def prepare() -> bool:
     """Creates the bucket with its lock. Returns False if it was there. A lock cannot be added to a bucket later."""
     store = client()
@@ -77,13 +88,15 @@ def files(prefix: str = "", *, with_hidden: bool = False) -> Iterator[StoredFile
 
     A deleted file whose version was not named is hidden: it is not listed any more, and still takes its room.
     """
-    for item in client().list_objects(bucket_name=lab.BUCKET, prefix=prefix, recursive=True, include_version=True):
-        if item.is_delete_marker or not (item.object_name and item.last_modified and item.version_id):
-            continue
-        if with_hidden or item.is_latest == "true":
-            yield StoredFile(item.object_name, item.size or 0, item.last_modified, item.version_id)
+    with _errors_in_words():
+        for item in client().list_objects(bucket_name=lab.BUCKET, prefix=prefix, recursive=True, include_version=True):
+            if item.is_delete_marker or not (item.object_name and item.last_modified and item.version_id):
+                continue
+            if with_hidden or item.is_latest == "true":
+                yield StoredFile(item.object_name, item.size or 0, item.last_modified, item.version_id)
 
 
+@_errors_in_words()
 def read(key: str, size: int) -> bytes:
     """The first bytes of a file."""
     response = client().get_object(bucket_name=lab.BUCKET, object_name=key, length=size)
@@ -94,6 +107,7 @@ def read(key: str, size: int) -> bytes:
         response.release_conn()
 
 
+@_errors_in_words()
 def try_to_delete(user: str, file: StoredFile, *, for_good: bool) -> bool:
     """Returns False if the store refuses. Without for_good the file is only hidden."""
     try:
