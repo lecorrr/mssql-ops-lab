@@ -57,3 +57,4 @@ uv run opslab status
 |---|---|
 | Move the primary to another server | [move-the-primary](move-the-primary.md) |
 | Change a setting of the cluster | [change-the-cluster](change-the-cluster.md) |
+| Put a new server in the place of an old one | [replace-a-server](replace-a-server.md) |

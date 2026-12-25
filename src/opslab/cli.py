@@ -21,6 +21,7 @@ from opslab import (
     packages,
     promises,
     pruning,
+    rebuild,
     replication,
     room,
     shell,
@@ -144,6 +145,12 @@ def _move(arguments: argparse.Namespace) -> None:
     console.step("all three replicas have everything")
 
 
+def _replace(arguments: argparse.Namespace) -> None:
+    console.say(f"This throws away {arguments.server} with its disk and builds a new one in its place.")
+    console.confirm("Type yes to go on: ", "yes")
+    rebuild.replace(arguments.server, console.step)
+
+
 def _replicate(_: argparse.Namespace) -> None:
     replication.start_over()
     console.step("replication has started again")
@@ -239,6 +246,8 @@ def _every_day(add: Add) -> None:
 
 def _to_repair(add: Add) -> None:
     add("replicate", _replicate, "forget what was on its way to the website, and make its copy anew")
+    command = add("replace", _replace, "build a new server in the place of one that is lost")
+    command.add_argument("server", choices=[machine.name for machine in lab.SERVERS])
 
 
 def _to_build(add: Add) -> None:

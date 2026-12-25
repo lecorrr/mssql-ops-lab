@@ -16,6 +16,7 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [08 The copy that could not be dropped](08-the-copy-that-could-not-be-dropped.md) | Restore drills that work until the day replication is set up, and half a copy that nobody would have noticed |
 | [09 The warehouse that would have skipped sales](09-the-skipped-sales.md) | Wrong reports after a restore, for ever, and no error |
 | [10 The false alarm about logins](10-the-false-alarm-about-logins.md) | An alert that everybody learns to ignore |
+| [11 The ignored stop](11-the-ignored-stop.md) | A restart that hung for five minutes |
 | [12 The replication that only looked fine](12-the-replication-that-only-looked-fine.md) | A failover after which the website shows old states |
 | [13 The checks that were in the way](13-the-checks-in-the-way.md) | Two minutes without sales when the primary hangs, and a first repair that was only lucky |
 | [14 The log backup that waited for its turn](14-the-missed-turn.md) | 25 minutes without a log backup, where five are promised |
