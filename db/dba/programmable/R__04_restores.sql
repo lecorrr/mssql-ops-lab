@@ -616,3 +616,90 @@ BEGIN
     END;
 END;
 GO
+-- Restores a database to a moment chosen on the spot, makes sure that it is that moment, checks every page and drops
+-- the copy. The times it takes are the only honest answer to "how long would a restore take".
+CREATE OR ALTER PROCEDURE bak.RestoreDrill
+    @DatabaseName sysname = NULL    -- NULL: the one whose last drill is longest ago
+AS
+BEGIN
+    SET NOCOUNT, XACT_ABORT ON;
+
+    DECLARE @CopyName sysname, @From datetime2(3), @To datetime2(3), @AskedFor datetime2(3), @LastChangeAt datetime2(3);
+    DECLARE @StartedAt datetime2(3) = SYSUTCDATETIME(), @Began datetime2(3), @RestoreMs int, @CheckMs int, @Damage int;
+    DECLARE @RunId bigint, @Detail nvarchar(2048), @Sql nvarchar(max);
+
+    IF @DatabaseName IS NULL
+        SELECT TOP (1) @DatabaseName = P.DatabaseName
+        FROM bak.Policy AS P
+        OUTER APPLY (SELECT MAX(D.StartedAt) AS StartedAt FROM bak.Drill AS D WHERE D.DatabaseName = P.DatabaseName) AS LastOne
+        WHERE P.LogEveryMin IS NOT NULL
+        ORDER BY LastOne.StartedAt, P.DatabaseName;
+    SET @CopyName = @DatabaseName + N'_drill';
+
+    EXEC bak.LockCopy @CopyName;
+    EXEC ops.StartRun @Task = N'restore drill', @DatabaseName = @DatabaseName, @RunId = @RunId OUTPUT;
+    BEGIN TRY
+        -- Some moment between the last full backup that has a log after it, and the end of the newest log.
+        EXEC bak.ReadHeaders @DatabaseName = @DatabaseName;
+        SELECT TOP (1) @From = DATEADD(SECOND, 1, F.FinishedAt), @To = L.CompleteUntil
+        FROM bak.StoredFile AS F
+        CROSS JOIN (
+            SELECT MAX(CompleteUntil) AS CompleteUntil
+            FROM bak.StoredFile
+            WHERE DatabaseName = @DatabaseName AND BackupType = 'L' AND CompleteUntil IS NOT NULL
+        ) AS L
+        WHERE F.DatabaseName = @DatabaseName AND F.BackupType = 'D' AND DATEADD(SECOND, 1, F.FinishedAt) < L.CompleteUntil
+        ORDER BY F.StartedAt DESC;
+        IF @From IS NULL
+            THROW 55051, 'There is no full backup with a log backup after it yet, so there is no moment to choose.', 1;
+        SET @AskedFor = DATEADD(MILLISECOND, CONVERT(int, RAND(CHECKSUM(NEWID())) * DATEDIFF(MILLISECOND, @From, @To)), @From);
+
+        SET @Began = SYSUTCDATETIME();
+        EXEC bak.RestoreCopy @DatabaseName = @DatabaseName, @CopyName = @CopyName, @StopAt = @AskedFor, @Purpose = 'drill';
+        SET @RestoreMs = DATEDIFF(MILLISECOND, @Began, SYSUTCDATETIME());
+
+        -- The end of the last transaction in the copy's own log. After the moment would be wrong. Long before it can
+        -- be right, if nothing happened, so it is written down for whoever reads the result.
+        -- fn_dblog reads the log of the database that it is called from, whatever name is put before it.
+        SET @Sql = QUOTENAME(@CopyName) + N'.sys.sp_executesql';
+        EXEC @Sql
+            N'SELECT @At = MAX(C.At)
+            FROM sys.fn_dblog(NULL, NULL) AS L
+            CROSS APPLY (SELECT TRY_CONVERT(datetime2(3), STUFF(L.[End Time], 20, 1, N''.''), 111) AS At) AS C
+            WHERE L.Operation = N''LOP_COMMIT_XACT'' AND C.At < @Began;',
+            N'@At datetime2(3) OUTPUT, @Began datetime2(3)', @At = @LastChangeAt OUTPUT, @Began = @Began;
+
+        SET @Began = SYSUTCDATETIME();
+        SET @Sql = N'DBCC CHECKDB (' + QUOTENAME(@CopyName, '''') + N') WITH NO_INFOMSGS;';
+        EXEC @Damage = sys.sp_executesql @Sql;
+        SET @CheckMs = DATEDIFF(MILLISECOND, @Began, SYSUTCDATETIME());
+        IF @Damage <> 0
+            THROW 55052, 'DBCC CHECKDB found damage in the copy. The job''s history lists it.', 1;
+        IF @LastChangeAt > @AskedFor
+            THROW 55053, 'The copy has transactions from after the moment that was asked for.', 1;
+        -- Whole pages are not yet right books. In a 1C database the balances can be compared with the movements, and
+        -- here it disturbs nobody.
+        IF OBJECT_ID(QUOTENAME(@CopyName) + N'.dbo.Params') IS NOT NULL
+            EXEC onec.CheckTotals @DatabaseName = @CopyName;
+        EXEC bak.DropCopy @CopyName = @CopyName;
+
+        -- A row is a result. Written any earlier, it would call a drill good that a power cut has stopped halfway.
+        INSERT INTO bak.Drill (StartedAt, DatabaseName, AskedFor, LastChangeAt, Files, DataBytes, RestoreMs, CheckMs)
+        SELECT @StartedAt, @DatabaseName, @AskedFor, @LastChangeAt, COUNT(*), SUM(DataBytes), @RestoreMs, @CheckMs
+        FROM bak.Chain(@DatabaseName, @AskedFor);
+        SET @Detail = CONCAT(N'asked for ', CONVERT(nvarchar(23), @AskedFor, 121), N', restored in ', @RestoreMs, N' ms');
+        EXEC ops.FinishRun @RunId = @RunId, @Detail = @Detail;
+        EXEC bak.UnlockCopy @CopyName;
+    END TRY
+    BEGIN CATCH
+        SET @Detail = ops.CaughtError();
+        IF @AskedFor IS NOT NULL
+            INSERT INTO bak.Drill (StartedAt, DatabaseName, AskedFor, LastChangeAt, Error)
+            VALUES (@StartedAt, @DatabaseName, @AskedFor, @LastChangeAt, @Detail);
+        EXEC ops.FinishRun @RunId = @RunId, @Error = @Detail;
+        IF EXISTS (SELECT 1 FROM bak.Copy WHERE CopyName = @CopyName)
+            EXEC bak.DropCopy @CopyName = @CopyName;
+        EXEC bak.UnlockCopy @CopyName;
+        THROW;
+    END CATCH;
+END;

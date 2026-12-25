@@ -159,6 +159,21 @@ def test_an_empty_list_does_not_empty_the_catalog(toolbox: sql.Session) -> None:
     assert error.value.number == 55042
 
 
+def test_the_drill_restores_checks_and_drops_the_copy(service_admin: sql.Session, toolbox: sql.Session) -> None:
+    mark(service_admin)
+    toolbox.run("WAITFOR DELAY '00:00:01.500'")  # a full backup's end is only known to the second
+    log_backup()
+    toolbox.run("EXEC bak.RestoreDrill N'service'")
+
+    drill = toolbox.rows("SELECT TOP (1) * FROM bak.Drill WHERE DatabaseName = N'service' ORDER BY DrillId DESC")[0]
+    assert drill["Error"] is None
+    # None: the moment was before the first change after the full backup.
+    assert drill["LastChangeAt"] is None or drill["LastChangeAt"] <= drill["AskedFor"]
+    assert drill["RestoreMs"] > 0
+    assert drill["CheckMs"] > 0
+    assert toolbox.value("SELECT DB_ID(N'service_drill') AS id") is None
+
+
 @pytest.fixture
 def _new_delayed_copy(toolbox: sql.Session) -> None:
     """From the newest full backup. An older copy may stand before a hole that another test has made."""
@@ -314,6 +329,18 @@ def test_a_copy_whose_restore_was_cut_short_is_made_again(toolbox: sql.Session, 
     toolbox.run("EXEC bak.RollDelayedCopies @DelayMin = 0")
     assert last_run(toolbox)["Outcome"] == "succeeded"
     assert marks_in(toolbox, DELAYED, ["no such code"]) == set()  # it can be read
+
+
+def test_a_drill_that_was_cut_short_proves_nothing(toolbox: sql.Session) -> None:
+    """Its row was written at the beginning, without an error. So as far as anybody knew, the last drill had worked."""
+    how_many = "SELECT COUNT(*) AS n FROM bak.Drill WHERE Error IS NULL"
+    good = toolbox.value(how_many)
+    cut_short(toolbox, begins(toolbox, "EXEC bak.RestoreDrill N'service'", "service_drill"))
+    assert toolbox.value(how_many) == good
+
+    toolbox.run("EXEC bak.RestoreDrill N'service'")  # and what it has left behind is in nobody's way
+    assert toolbox.value(how_many) == good + 1
+    assert files_of(toolbox, "service_drill") == []
 
 
 def stray_files(toolbox: sql.Session) -> set[str]:
