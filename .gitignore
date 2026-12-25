@@ -1,0 +1,18 @@
+# Passwords, keys and certificates. Made by `make secrets`, and never to be committed.
+secrets/
+# Microsoft's packages, about 900 MB. `make packages` fetches them and checks their checksums.
+packages/
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.ansible/
+.mutants/
+*.retry
+# Whose turn it is to change the lab.
+.opslab.lock
+*.bak
+*.dtsConfig

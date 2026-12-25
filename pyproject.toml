@@ -1,0 +1,71 @@
+[project]
+name = "mssql-ops-lab"
+version = "0.1.0"
+description = "SQL Server the way a DBA runs it: a three-node availability group, off-site backups, replication, SSIS, monitoring and rehearsed failures"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "ansible-core>=2.19",
+    "cryptography>=45",
+    "minio>=7.2",
+    "pymssql>=2.3.8",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+opslab = "opslab.cli:main"
+
+[dependency-groups]
+dev = [
+    "ansible-lint>=25.1",
+    "mutmut>=3.10",
+    "mypy>=1.14",
+    "pytest>=9.0",
+    "pytest-xdist>=3.6",
+    "ruff>=0.9",
+    "sqlfluff>=4.0",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<1.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "opslab"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C90", "PL", "PT", "RET", "BLE", "S", "DTZ", "PTH", "T20", "PERF",
+]
+# The lab drives docker, ssh and sqlcmd, and builds SQL from names written in this repository. Ukrainian
+# text is on purpose.
+ignore = ["PLR2004", "RUF001", "RUF002", "RUF003", "S311", "S603", "S607", "S608"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"tests/mutants.py" = ["T20"]
+"src/opslab/console.py" = ["T20"]
+# FreeTDS wants its settings before the driver is imported.
+"src/opslab/sql.py" = ["E402"]
+# Runs by itself on a server, and what it prints goes to the journal.
+"infra/ansible/roles/recovery/files/*.py" = ["T20"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+testpaths = ["tests"]
+filterwarnings = ["error"]
