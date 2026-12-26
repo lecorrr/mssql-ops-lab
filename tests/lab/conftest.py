@@ -11,11 +11,12 @@ from opslab.errors import LabError
 # Files run beside each other, and the tests of one file one after the other. Some files are like one:
 TOGETHER = {
     # One changes a setting to see whether it is noticed, and the other expects that every setting is right.
-    "test_maintenance": "settings",
-    "test_monitoring": "settings",
-    # One has databases copied to a replica, and a command in the runbooks ends every copy.
-    "test_group": "copies",
-    "test_runbooks": "copies",
+    "test_maintenance": "servers",
+    "test_monitoring": "servers",
+    # It suspends a replica for a few seconds, and the monitoring expects that all of them have everything.
+    "test_group": "servers",
+    # A command in the runbooks ends every copy of a database that is on its way, and the group's tests have some made.
+    "test_runbooks": "servers",
     # One makes the publication anew, and the other drops a copy of the published database.
     "test_backups": "publication",
     "test_replication": "publication",
