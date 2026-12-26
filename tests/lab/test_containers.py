@@ -45,7 +45,8 @@ def test_nobody_leaves_dead_processes_behind() -> None:
 
 def test_the_lab_is_one_line_for_whoever_needs_its_memory() -> None:
     """The next lab that has no room says what to stop, and four servers with all their programs are one thing."""
-    users = {user.name: user.bytes for user in room.biggest_users(room.processes(), room.docker_projects(), count=99)}
+    names = room.container_names("docker")
+    users = {user.name: user.bytes for user in room.biggest_users(room.processes(), names, count=99)}
     assert users["mssql-ops-lab (Docker)"] > room.GIB
     assert "sqlservr" not in users
 

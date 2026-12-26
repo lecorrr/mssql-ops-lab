@@ -1,6 +1,7 @@
 """The lab must not start on a computer that has no room for it."""
 
 import ipaddress
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,8 @@ MemFree:          912340 kB
 MemAvailable:   15728640 kB
 SwapFree:        8388604 kB
 """
+# The numbers of two containers.
+DATABASE, LOGS = "5" * 64, "6" * 64
 # As in /proc/net/route: an address is written backwards. A default route, a network at home, a VPN and the lab's own.
 ROUTES = (
     "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
@@ -66,7 +69,7 @@ def _start(folder: Path, name: str, control_group: str, own_mib: int, shared_mib
 
 def test_what_is_stopped_together_is_one_line(tmp_path: Path) -> None:
     """Three lines were one browser and two were one database, and nothing said that it was another lab."""
-    first, second, third, fourth = ("1" * 64, "2" * 64, "3" * 64, "4" * 64)
+    first, second, third, fourth, fifth = ("1" * 64, "2" * 64, "3" * 64, "4" * 64, "5" * 64)
     desktop = "/user.slice/user-1000.slice/user@1000.service"
     for shared_mib in (300, 900, 50):  # each shows the part of the shared memory that it has touched
         _start(tmp_path, "ora_m000", f"{desktop}/app.slice/oracle.service/libpod-payload-{first}", 40, shared_mib)
@@ -74,18 +77,19 @@ def test_what_is_stopped_together_is_one_line(tmp_path: Path) -> None:
     _start(tmp_path, "java", f"/system.slice/docker-{second}.scope", 500, 0)
     _start(tmp_path, "java", f"/system.slice/docker-{third}.scope/init.scope", 400, 0)
     _start(tmp_path, "java", f"{desktop}/user.slice/libpod-{fourth}.scope/container", 300, 0)
-    _start(tmp_path, "sqlservr", f"/docker/{fourth}", 200, 0)
+    _start(tmp_path, "sqlservr", f"/docker/{fifth}", 200, 0)
     for _ in range(2):
         _start(tmp_path, "brave", f"{desktop}/app.slice/app-brave.scope", 40, 20)
     (tmp_path / "90").mkdir()  # it has ended in the meantime
     (tmp_path / "kworker").mkdir()
 
-    found = room.biggest_users(room.processes(tmp_path), {second: "shop", third: "shop"}, count=5)
+    names = {first: "systemd-oracle", second: "shop", third: "shop", fourth: "log01"}
+    found = room.biggest_users(room.processes(tmp_path), names, count=5)
     assert [(user.name, user.bytes / 2**20) for user in found] == [
         ("oracle.service (Podman)", 3 * 40 + 900),
         ("shop (Docker)", 900),
-        (f"{fourth[:12]} (Podman)", 300),
-        (f"{fourth[:12]} (Docker)", 200),
+        ("log01 (Podman)", 300),
+        (f"{fifth[:12]} (Docker)", 200),
         ("brave", 2 * 40 + 20),
     ]
 
@@ -97,19 +101,38 @@ def test_a_process_of_linux_itself_uses_nothing(tmp_path: Path) -> None:
     assert list(room.processes(tmp_path)) == []
 
 
-def test_a_refusal_names_what_could_be_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
-    number = "5" * 64
+def _refusal(monkeypatch: pytest.MonkeyPatch, containers: Mapping[str, str]) -> str:
+    """What is said on a computer with a database in Docker, a log server in Podman and a browser."""
+
+    def ask(command: Sequence[str]) -> str:
+        if command[0] not in containers:
+            raise LabError(f"'{command[0]}' is not installed")
+        return containers[command[0]]
+
+    everything = [
+        room.Process("brave", "0::/user.slice", room.GIB, 0),
+        room.Process("java", f"0::/user.slice/libpod-{LOGS}.scope/container", 2 * room.GIB, 0),
+        room.Process("sqlservr", f"0::/docker/{DATABASE}", 3 * room.GIB, 0),
+    ]
     monkeypatch.setattr(room, "check_docker", lambda: None)
     monkeypatch.setattr(room, "running", lambda: {"sql1"})
     monkeypatch.setattr(room, "limits", lambda: {"sql1": 8 * room.GIB, "sql2": 4 * room.GIB})
     monkeypatch.setattr(room, "available_memory", lambda: 4 * room.GIB)
-    monkeypatch.setattr(shell, "run", lambda _: f"{number} another-lab\n")
-    database = room.Process("sqlservr", f"0::/docker/{number}", 3 * room.GIB, 0)
-    browser = room.Process("brave", "0::/user.slice", room.GIB, 0)
-    monkeypatch.setattr(room, "processes", lambda: [browser, database])
+    monkeypatch.setattr(room, "processes", lambda: everything)
+    monkeypatch.setattr(shell, "run", ask)
     with pytest.raises(LabError, match=r"may take up to 4\.0 GiB") as refused:
         room.check(needed_gib=0)
-    assert str(refused.value).endswith("now:\n    3.0 GiB  another-lab (Docker)\n    1.0 GiB  brave")
+    return str(refused.value)
+
+
+def test_a_refusal_names_what_could_be_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    message = _refusal(monkeypatch, {"docker": f"{DATABASE} another-lab\n", "podman": f"{LOGS} log01\n"})
+    assert message.endswith("now:\n    3.0 GiB  another-lab (Docker)\n    2.0 GiB  log01 (Podman)\n    1.0 GiB  brave")
+
+
+def test_a_refusal_needs_no_podman(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lab does not use it. When it is not there or does not answer, its containers keep their numbers."""
+    assert f"2.0 GiB  {LOGS[:12]} (Podman)" in _refusal(monkeypatch, {"docker": f"{DATABASE} another-lab\n"})
 
 
 def test_the_networks_of_this_computer() -> None:

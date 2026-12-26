@@ -11,6 +11,7 @@ import re
 import shutil
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +28,11 @@ GOES_ON_GIB = 2
 CONTAINER = re.compile(
     r"/(?:(?P<unit>[^/]+\.service)/)?(?P<maker>docker|libpod)(?:-payload)?[/-](?P<number>[0-9a-f]{64})"
 )
+# What one stops: the Compose project of a container, or the container itself if it has none. Podman 4 has no .Label.
+NAME = {
+    "docker": '{{or (.Label "com.docker.compose.project") .Names}}',
+    "podman": '{{or (index .Labels "com.docker.compose.project") .Names}}',
+}
 
 
 @dataclass(frozen=True)
@@ -84,31 +90,27 @@ def processes(folder: Path = Path("/proc")) -> Iterator[Process]:
             yield Process(name, control_group, int(own[1]) * 1024, int(shared[1]) * 1024)
 
 
-def biggest_users(everything: Iterable[Process], projects: Mapping[str, str], count: int = 8) -> list[User]:
+def biggest_users(everything: Iterable[Process], names: Mapping[str, str], count: int = 8) -> list[User]:
     """A database with a hundred small processes is one thing to stop, and so is a browser.
 
-    What the processes of one thing share counts once, because each of them shows all of it. `projects` has the name of
-    each container that Docker runs.
+    What the processes of one thing share counts once, because each of them shows all of it. `names` is what
+    container_names() has found.
     """
     own: Counter[str] = Counter()
     shared: Counter[str] = Counter()
     for process in everything:
         name = process.name
         if found := CONTAINER.search(process.control_group):
-            number = found["number"]
-            if found["maker"] == "docker":
-                name = f"{projects.get(number, number[:12])} (Docker)"
-            else:
-                name = f"{found['unit'] or number[:12]} (Podman)"
+            container = names.get(found["number"], found["number"][:12])
+            name = f"{container} (Docker)" if found["maker"] == "docker" else f"{found['unit'] or container} (Podman)"
         own[name] += process.own_bytes
         shared[name] = max(shared[name], process.shared_bytes)
     return [User(name, size) for name, size in (own + shared).most_common(count)]
 
 
-def docker_projects() -> dict[str, str]:
-    """Each running container's number, with its Compose project, or its own name if it has none."""
-    name = '{{or (.Label "com.docker.compose.project") .Names}}'
-    lines = shell.run(["docker", "ps", "--no-trunc", "--format", f"{{{{.ID}}}} {name}"]).splitlines()
+def container_names(program: str) -> dict[str, str]:
+    """The number of each container that `docker` or `podman` runs, and the name of what one would stop."""
+    lines = shell.run([program, "ps", "--no-trunc", "--format", f"{{{{.ID}}}} {NAME[program]}"]).splitlines()
     return dict(line.split(maxsplit=1) for line in lines)
 
 
@@ -186,7 +188,10 @@ def check(needed_gib: float) -> int:
     needed = sum(limit for name, limit in limits().items() if name not in up)
     problem = shortage(available_memory(), needed)
     if problem:
-        users = biggest_users(processes(), docker_projects())
+        names = container_names("docker")
+        with suppress(LabError):  # The lab itself needs no Podman. Without an answer its containers keep their numbers.
+            names |= container_names("podman")
+        users = biggest_users(processes(), names)
         table = "\n".join(f"  {user.bytes / GIB:5.1f} GiB  {user.name}" for user in users)
         raise LabError(f"{problem}\nWhat uses the most now:\n{table}")
     return needed
