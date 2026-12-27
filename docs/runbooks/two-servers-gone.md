@@ -58,10 +58,10 @@ of nothing. In real life this is the longest part.
 | --- | --- |
 | 0.0 s | sql1, the primary, and sql2 have no power |
 | 22.3 s | sql3 is alone. It has no majority and does nothing by itself, as it should |
-| 53.7 s | sql3 works alone |
-| 53.7 s | sql1 and sql2 get power again, and their cluster is kept off |
-| 289.0 s | all three replicas have everything again |
-| 300.4 s | checked: what changes now shows on the website, and nothing is missing there |
+| 52.4 s | sql3 works alone |
+| 52.4 s | sql1 and sql2 get power again, and their cluster is kept off |
+| 212.7 s | all three replicas have everything again |
+| 225.8 s | checked: what changes now shows on the website, and nothing is missing there |
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->

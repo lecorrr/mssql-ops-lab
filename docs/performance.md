@@ -38,13 +38,13 @@ how most reports read it. For one item SQL Server has to read all of it.
 <!-- measured: case missing-index -->
 |  | Time | Pages read |
 | --- | --- | --- |
-| without the index | 87 ms | 8,436 |
-| with it | 1.2 ms | 322 |
+| without the index | 32 ms | 8,128 |
+| with it | 0.6 ms | 321 |
 
-- making the index took 1.2 s
-- it needs 34 MB, and every sale has to be written into it too
+- making the index took 0.5 s
+- it needs 33 MB, and every sale has to be written into it too
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 The index begins with the item, then the time. It is what the 1C platform makes when somebody ticks "Index" at a
@@ -69,10 +69,10 @@ WHERE _Period >= DATEADD(YEAR, 2000, @Day) AND _Period < DATEADD(DAY, 1, DATEADD
 <!-- measured: case function-on-column -->
 |  | Time | Pages read |
 | --- | --- | --- |
-| the years are taken off every date in the table | 274 ms | 8,436 |
-| they are added once, to the date that is asked for | 1.9 ms | 55 |
+| the years are taken off every date in the table | 127 ms | 8,128 |
+| they are added once, to the date that is asked for | 0.8 ms | 55 |
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 The result is the same. But an index is sorted by what is *stored*. If the column is inside a calculation, SQL Server
@@ -92,16 +92,16 @@ same plan does that, too, for nearly every receipt there is.
 <!-- measured: case sniffing -->
 |  | Time | Pages read |
 | --- | --- | --- |
-| everybody who pays at the till, nine receipts out of ten | 49 ms | 6,680 |
-| the same, with a plan that was made for a small company | 880 ms | 774,090 |
-| the same, with the old plan forced | 49 ms | 6,680 |
-| a small company, which gets that plan too | 42 ms | 6,680 |
-| everybody, when each customer gets a plan of their own | 53 ms | 6,743 |
-| the small company, when each gets a plan of their own | 3.2 ms | 186 |
+| everybody who pays at the till, nine receipts out of ten | 21 ms | 6,683 |
+| the same, with a plan that was made for a small company | 331 ms | 712,171 |
+| the same, with the old plan forced | 20 ms | 6,683 |
+| a small company, which gets that plan too | 14 ms | 6,683 |
+| everybody, when each customer gets a plan of their own | 22 ms | 6,746 |
+| the small company, when each gets a plan of their own | 1.4 ms | 162 |
 
-- perf.ShowRegressedQueries says query 112 took 50.4 ms before and 757.1 ms since then, and has another plan
+- perf.ShowRegressedQueries says query 112 took 20.2 ms before and 281.8 ms since then, and has another plan
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 Nobody has changed anything. SQL Server was restarted, or the statistics are new, or memory was short, and this time a
@@ -125,10 +125,10 @@ Somebody posts a receipt, which takes two seconds, and somebody else asks for th
 <!-- measured: case readers-wait -->
 |  | Time |
 | --- | --- |
-| readers wait for writers | 1,506 ms |
-| readers see what was there before | 163 ms |
+| readers wait for writers | 1,503 ms |
+| readers see what was there before | 37 ms |
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 By default SQL Server lets the reader wait until the writer has finished. With `READ_COMMITTED_SNAPSHOT` the reader sees
@@ -146,15 +146,15 @@ The register of stock movements is the largest table. Its pages compressed:
 <!-- measured: case compression -->
 |  | Time | Pages read |
 | --- | --- | --- |
-| reading all of it | 326 ms | 19,579 |
-| writing 50,000 rows | 3,369 ms | 1,050,832 |
-| reading all of it, compressed | 832 ms | 7,211 |
-| writing 50,000 rows, compressed | 7,664 ms | 1,174,885 |
+| reading all of it | 152 ms | 19,253 |
+| writing 50,000 rows | 1,509 ms | 1,183,200 |
+| reading all of it, compressed | 379 ms | 7,150 |
+| writing 50,000 rows, compressed | 2,996 ms | 1,175,461 |
 
-- compressing it took 23.3 s
-- with its indexes it needs 133 MB instead of 360
+- compressing it took 8.7 s
+- with its indexes it needs 132 MB instead of 355
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 This one has two sides, and that is why it is here. The table needs a good third of the space, on the disk, in memory

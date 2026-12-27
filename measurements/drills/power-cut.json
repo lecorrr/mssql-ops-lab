@@ -1,63 +1,27 @@
 {
   "drill": "Pull the plug of the server that is the primary",
-  "day": "2026-12-25",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "events": [
-    "0.0 s: sql3, the primary, has no power",
-    "26.4 s: sql1 is the primary",
-    "72.6 s: the mail about it has arrived",
-    "81.9 s: what changes now shows on the website, although sql3 is still away",
-    "95.3 s: sql3 has power again",
-    "107.2 s: all three replicas have everything again",
-    "116.4 s: checked: what changes now shows on the website, and nothing is missing there"
+    "0.0 s: sql2, the primary, has no power",
+    "25.3 s: sql1 is the primary",
+    "87.4 s: the mail about it has arrived",
+    "94.5 s: what changes now shows on the website, although sql2 is still away",
+    "102.4 s: sql2 has power again",
+    "105.5 s: all three replicas have everything again",
+    "118.6 s: checked: what changes now shows on the website, and nothing is missing there"
   ],
   "notes": [
-    "from -0.3 s on nobody could sell for 42.2 s"
+    "from -0.2 s on nobody could sell for 43.3 s"
   ],
   "runs": [
     {
-      "until a new primary answered, s": 25.4,
-      "until the mail about it arrived, s": 68.5,
-      "until all three replicas had everything again, s": 95.5,
-      "sales confirmed": 1530,
+      "until a new primary answered, s": 25.3,
+      "until the mail about it arrived, s": 87.4,
+      "until all three replicas had everything again, s": 105.5,
+      "sales confirmed": 1692,
       "of them lost": 0,
-      "nobody could sell for, s": 41.6,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 26.4,
-      "until the mail about it arrived, s": 72.6,
-      "until all three replicas had everything again, s": 107.2,
-      "sales confirmed": 1588,
-      "of them lost": 0,
-      "nobody could sell for, s": 42.2,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 25.4,
-      "until the mail about it arrived, s": 68.5,
-      "until all three replicas had everything again, s": 94.0,
-      "sales confirmed": 1285,
-      "of them lost": 0,
-      "nobody could sell for, s": 43.4,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 26.4,
-      "until the mail about it arrived, s": 71.5,
-      "until all three replicas had everything again, s": 108.5,
-      "sales confirmed": 1735,
-      "of them lost": 0,
-      "nobody could sell for, s": 42.0,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 31.0,
-      "until the mail about it arrived, s": 61.1,
-      "until all three replicas had everything again, s": 98.9,
-      "sales confirmed": 1340,
-      "of them lost": 0,
-      "nobody could sell for, s": 46.7,
+      "nobody could sell for, s": 43.3,
       "confirmations that got lost with the connection, but not the sale": 0
     }
   ]

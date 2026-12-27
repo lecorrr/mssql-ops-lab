@@ -1,31 +1,30 @@
 {
   "drill": "The room with the three servers burns down. What is left is the store, the recovery server and this repository",
-  "day": "2026-12-24",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "events": [
     "0.0 s: the three servers are gone, about 20 s after the last log backup",
-    "18.2 s: three new servers have an address and nothing else",
-    "214.6 s: SQL Server and the cluster are installed, and the group is empty",
-    "233.8 s: the databases are back: service as it was at 21:19:02, trade as it was at 21:19:35",
-    "233.8 s: people can work",
-    "271.7 s: all three replicas have everything again",
-    "329.2 s: the website's copy of the orders is up to date",
-    "387.0 s: the warehouse has read everything and agrees with the trade system",
-    "394.2 s: checked: what changes now shows on the website, and nothing is missing there"
+    "7.2 s: three new servers have an address and nothing else",
+    "105.0 s: SQL Server and the cluster are installed, and the group is empty",
+    "107.7 s: the databases are back: service as it was at 20:44:21, trade as it was at 20:45:22",
+    "107.7 s: people can work",
+    "126.8 s: all three replicas have everything again",
+    "161.1 s: the website's copy of the orders is up to date",
+    "174.2 s: the warehouse has read everything and agrees with the trade system",
+    "181.3 s: checked: what changes now shows on the website, and nothing is missing there"
   ],
   "notes": [
-    "from -0.4 s on nobody could sell for 234.3 s",
-    "from 252.8 s on nobody could sell for 1.1 s"
+    "from -0.4 s on nobody could sell for 108.2 s"
   ],
   "runs": [
     {
-      "until people could work again, s": 233.8,
-      "until all three replicas had everything again, s": 271.7,
-      "sales confirmed": 1355,
-      "of them lost": 413,
-      "nobody could sell for, s": 235.4,
+      "until people could work again, s": 107.7,
+      "until all three replicas had everything again, s": 126.8,
+      "sales confirmed": 1252,
+      "of them lost": 408,
+      "nobody could sell for, s": 108.2,
       "confirmations that got lost with the connection, but not the sale": 0,
-      "the oldest lost sale was this long before the disaster, s": 21.1
+      "the oldest lost sale was this long before the disaster, s": 20.6
     }
   ]
 }

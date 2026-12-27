@@ -1,27 +1,27 @@
 {
   "case": "The largest table of all, with its pages compressed",
-  "day": "2026-12-24",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "costs": {
     "reading all of it": {
-      "ms": 325.5,
-      "pages": 19579
+      "ms": 152.1,
+      "pages": 19253
     },
     "writing 50,000 rows": {
-      "ms": 3369.0,
-      "pages": 1050832
+      "ms": 1508.8,
+      "pages": 1183200
     },
     "reading all of it, compressed": {
-      "ms": 832.4,
-      "pages": 7211
+      "ms": 378.6,
+      "pages": 7150
     },
     "writing 50,000 rows, compressed": {
-      "ms": 7663.8,
-      "pages": 1174885
+      "ms": 2996.2,
+      "pages": 1175461
     }
   },
   "facts": {
-    "compressing it took": "23.3 s",
-    "with its indexes it needs": "133 MB instead of 360"
+    "compressing it took": "8.7 s",
+    "with its indexes it needs": "132 MB instead of 355"
   }
 }

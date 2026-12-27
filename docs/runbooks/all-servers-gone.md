@@ -53,14 +53,14 @@ less than a gigabyte. With 100 GB it would be the other way round.
 | After | What happened |
 | --- | --- |
 | 0.0 s | the three servers are gone, about 20 s after the last log backup |
-| 18.2 s | three new servers have an address and nothing else |
-| 214.6 s | SQL Server and the cluster are installed, and the group is empty |
-| 233.8 s | the databases are back: service as it was at 21:19:02, trade as it was at 21:19:35 |
-| 233.8 s | people can work |
-| 271.7 s | all three replicas have everything again |
-| 329.2 s | the website's copy of the orders is up to date |
-| 387.0 s | the warehouse has read everything and agrees with the trade system |
-| 394.2 s | checked: what changes now shows on the website, and nothing is missing there |
+| 7.2 s | three new servers have an address and nothing else |
+| 105.0 s | SQL Server and the cluster are installed, and the group is empty |
+| 107.7 s | the databases are back: service as it was at 20:44:21, trade as it was at 20:45:22 |
+| 107.7 s | people can work |
+| 126.8 s | all three replicas have everything again |
+| 161.1 s | the website's copy of the orders is up to date |
+| 174.2 s | the warehouse has read everything and agrees with the trade system |
+| 181.3 s | checked: what changes now shows on the website, and nothing is missing there |
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->

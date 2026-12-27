@@ -61,10 +61,10 @@ Drill: `uv run opslab drill bad-update`
 | After | What happened |
 | --- | --- |
 | 0.0 s | all 30000 prices in the trade system are 1.00 |
-| 1.6 s | a log backup with the moment in it is in the store |
-| 3.5 s | the delayed copy stands still one second before it |
-| 5.5 s | the prices are back, while everybody went on working |
-| 15.8 s | checked: what changes now shows on the website, and nothing is missing there |
+| 1.1 s | a log backup with the moment in it is in the store |
+| 7.7 s | the delayed copy stands still one second before it |
+| 8.2 s | the prices are back, while everybody went on working |
+| 20.3 s | checked: what changes now shows on the website, and nothing is missing there |
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->

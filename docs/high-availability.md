@@ -19,22 +19,21 @@ confirmed sale is missing, or if there are more pauses than there should be.
 <!-- measured: drills -->
 | Drill | What happens | Nobody could sell | Confirmed sales lost |
 | --- | --- | --- | --- |
-| `planned-move` | Move the primary to another server while people work | 24 s (24 s to 25 s in 5 runs) | 0 of 3,231 |
-| `power-cut` | Pull the plug of the server that is the primary | 42 s (42 s to 47 s in 5 runs) | 0 of 7,478 |
-| `hung-server` | SQL Server on the primary hangs: the process is there, and answers nobody | 71 s (66 s to 80 s in 5 runs) | 0 of 2,942 |
-| `cut-off` | The primary loses the network to the other two, but not to everybody | 46 s (44 s to 48 s in 5 runs) | 0 of 4,129 |
-| `two-down` | Two of the three servers lose their power, and the last one may not decide anything alone | 62 s | 0 of 4,825 |
-| `blackout` | All servers and the store lose their power at the same moment, and get it back | 70 s (68 s to 72 s in 3 runs) | 0 of 1,676 |
-| `group-dropped` | Somebody drops the availability group on the primary, and the cluster finds nobody who may take over | 39 s (35 s to 52 s in 3 runs) | 0 of 7,587 |
-| `all-lost` | The room with the three servers burns down. What is left is the store, the recovery server and this repository | 235 s | 413 of 1,355 |
-| `new-server` | A secondary is lost with its disk, and a new server takes its place while people work | 12 s | 0 of 3,303 |
-| `recovery-lost` | The recovery server is lost with the delayed copies, the warehouse and the website's database | not at all | 0 of 6,320 |
-| `rolling-update` | Another build of SQL Server on all four servers during working hours, and the way back to the first one | 63 s | 0 of 12,692 |
-| `bad-update` | Somebody means one price and changes them all, because the WHERE is missing | not at all | 0 of 341 |
-| `damaged-page` | A disk returns something else than what was written to it | not at all | 0 of 564 |
+| `planned-move` | Move the primary to another server while people work | 21 s | 0 of 605 |
+| `power-cut` | Pull the plug of the server that is the primary | 43 s | 0 of 1,692 |
+| `hung-server` | SQL Server on the primary hangs: the process is there, and answers nobody | 70 s | 0 of 692 |
+| `cut-off` | The primary loses the network to the other two, but not to everybody | 41 s | 0 of 400 |
+| `two-down` | Two of the three servers lose their power, and the last one may not decide anything alone | 51 s | 0 of 3,671 |
+| `blackout` | All servers and the store lose their power at the same moment, and get it back | 43 s | 0 of 759 |
+| `group-dropped` | Somebody drops the availability group on the primary, and the cluster finds nobody who may take over | 40 s | 0 of 1,480 |
+| `all-lost` | The room with the three servers burns down. What is left is the store, the recovery server and this repository | 108 s | 408 of 1,252 |
+| `new-server` | A secondary is lost with its disk, and a new server takes its place while people work | 12 s | 0 of 1,333 |
+| `recovery-lost` | The recovery server is lost with the delayed copies, the warehouse and the website's database | not at all | 0 of 2,417 |
+| `rolling-update` | Another build of SQL Server on all four servers during working hours, and the way back to the first one | 42 s | 0 of 8,824 |
+| `bad-update` | Somebody means one price and changes them all, because the WHERE is missing | not at all | 0 of 449 |
+| `damaged-page` | A disk returns something else than what was written to it | not at all | 0 of 480 |
 
-- `planned-move`, `hung-server`, `cut-off`, `two-down`, `group-dropped`, `all-lost`, `new-server`, `recovery-lost`, `rolling-update`, `bad-update`, `damaged-page`: Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
-- `power-cut`, `blackout`: Measured on 2026-12-25 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 `uv run opslab drill` lists them and `uv run opslab drill power-cut` runs one. How long a failover takes depends on the
@@ -135,12 +134,12 @@ The drill `blackout` takes the power away from all four servers and the store wh
 | After | What happened |
 | --- | --- |
 | 0.0 s | nothing has power any more |
-| 38.6 s | the power is back, and SQL Server answers everywhere |
-| 62.1 s | sql3 is the primary |
-| 80.9 s | all three replicas have everything again |
-| 127.9 s | checked: what changes now shows on the website, and nothing is missing there |
+| 13.8 s | the power is back, and SQL Server answers everywhere |
+| 37.8 s | sql2 is the primary |
+| 60.3 s | all three replicas have everything again |
+| 103.6 s | checked: what changes now shows on the website, and nothing is missing there |
 
-Measured on 2026-12-25 with 4 threads, 16 GiB of memory. The middle one of 3 runs.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 The computer itself stays on in this drill, so what was on its way to the disk still gets there. That a commit is not

@@ -1,55 +1,23 @@
 {
   "drill": "SQL Server on the primary hangs: the process is there, and answers nobody",
-  "day": "2026-12-24",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "events": [
-    "0.0 s: SQL Server on sql2, the primary, hangs",
-    "64.8 s: sql3 is the primary",
-    "81.4 s: all three replicas have everything again",
-    "103.9 s: checked: what changes now shows on the website, and nothing is missing there"
+    "0.0 s: SQL Server on sql1, the primary, hangs",
+    "65.6 s: sql2 is the primary",
+    "86.0 s: all three replicas have everything again",
+    "108.1 s: checked: what changes now shows on the website, and nothing is missing there"
   ],
   "notes": [
-    "from -0.0 s on nobody could sell for 71.0 s"
+    "from -0.0 s on nobody could sell for 69.6 s"
   ],
   "runs": [
     {
-      "until a new primary answered, s": 61.4,
-      "until all three replicas had everything again, s": 77.1,
-      "sales confirmed": 654,
+      "until a new primary answered, s": 65.6,
+      "until all three replicas had everything again, s": 86.0,
+      "sales confirmed": 692,
       "of them lost": 0,
-      "nobody could sell for, s": 66.4,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 70.1,
-      "until all three replicas had everything again, s": 86.6,
-      "sales confirmed": 549,
-      "of them lost": 0,
-      "nobody could sell for, s": 79.8,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 62.1,
-      "until all three replicas had everything again, s": 78.6,
-      "sales confirmed": 645,
-      "of them lost": 0,
-      "nobody could sell for, s": 66.0,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 64.8,
-      "until all three replicas had everything again, s": 81.4,
-      "sales confirmed": 450,
-      "of them lost": 0,
-      "nobody could sell for, s": 71.0,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 72.5,
-      "until all three replicas had everything again, s": 88.4,
-      "sales confirmed": 644,
-      "of them lost": 0,
-      "nobody could sell for, s": 76.6,
+      "nobody could sell for, s": 69.6,
       "confirmations that got lost with the connection, but not the sale": 0
     }
   ]

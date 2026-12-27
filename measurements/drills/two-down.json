@@ -1,31 +1,25 @@
 {
   "drill": "Two of the three servers lose their power, and the last one may not decide anything alone",
-  "day": "2026-12-24",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "events": [
     "0.0 s: sql1, the primary, and sql2 have no power",
     "22.3 s: sql3 is alone. It has no majority and does nothing by itself, as it should",
-    "53.7 s: sql3 works alone",
-    "53.7 s: sql1 and sql2 get power again, and their cluster is kept off",
-    "289.0 s: all three replicas have everything again",
-    "300.4 s: checked: what changes now shows on the website, and nothing is missing there"
+    "52.4 s: sql3 works alone",
+    "52.4 s: sql1 and sql2 get power again, and their cluster is kept off",
+    "212.7 s: all three replicas have everything again",
+    "225.8 s: checked: what changes now shows on the website, and nothing is missing there"
   ],
   "notes": [
-    "from -0.4 s on nobody could sell for 52.7 s",
-    "from 241.7 s on nobody could sell for 1.2 s",
-    "from 243.8 s on nobody could sell for 1.7 s",
-    "from 262.1 s on nobody could sell for 1.1 s",
-    "from 263.3 s on nobody could sell for 1.2 s",
-    "from 265.5 s on nobody could sell for 2.0 s",
-    "from 269.1 s on nobody could sell for 2.6 s"
+    "from -0.3 s on nobody could sell for 50.6 s"
   ],
   "runs": [
     {
-      "until the last server worked alone, with 20 s for the person who decides, s": 53.7,
-      "until all three replicas had everything again, s": 289.0,
-      "sales confirmed": 4825,
+      "until the last server worked alone, with 20 s for the person who decides, s": 52.4,
+      "until all three replicas had everything again, s": 212.7,
+      "sales confirmed": 3671,
       "of them lost": 0,
-      "nobody could sell for, s": 62.4,
+      "nobody could sell for, s": 50.6,
       "confirmations that got lost with the connection, but not the sale": 0
     }
   ]

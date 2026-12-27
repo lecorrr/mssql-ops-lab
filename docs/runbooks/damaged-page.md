@@ -46,11 +46,11 @@ Drill: `uv run opslab drill damaged-page`
 <!-- measured: drill damaged-page -->
 | After | What happened |
 | --- | --- |
-| 0.0 s | page 97304 of trade on sql1, a secondary, is not what was written there |
-| 3.1 s | readers got error 824, then the page was whole again |
-| 0.0 s | page 97304 of trade on sql3, the primary, is not what was written there |
-| 3.1 s | readers got error 824, then the page was whole again |
-| 13.5 s | checked: what changes now shows on the website, and nothing is missing there |
+| 0.0 s | page 106040 of trade on sql2, a secondary, is not what was written there |
+| 2.1 s | readers got error 824, then the page was whole again |
+| 0.0 s | page 106040 of trade on sql1, the primary, is not what was written there |
+| 2.1 s | readers got error 824, then the page was whole again |
+| 18.2 s | checked: what changes now shows on the website, and nothing is missing there |
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->

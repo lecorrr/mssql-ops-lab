@@ -125,10 +125,10 @@ Drills: `uv run opslab drill cut-off`, `uv run opslab drill group-dropped`
 <!-- measured: drill group-dropped -->
 | After | What happened |
 | --- | --- |
-| 0.0 s | the availability group is dropped on sql1, the primary |
-| 32.3 s | nobody took over. sql1 has everything, and nobody gets there |
-| 157.0 s | all three replicas have everything again |
-| 166.3 s | checked: what changes now shows on the website, and nothing is missing there |
+| 0.0 s | the availability group is dropped on sql2, the primary |
+| 32.3 s | nobody took over. sql2 has everything, and nobody gets there |
+| 99.2 s | all three replicas have everything again |
+| 126.4 s | checked: what changes now shows on the website, and nothing is missing there |
 
-Measured on 2026-12-24 with 4 threads, 16 GiB of memory. The middle one of 3 runs.
+Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->

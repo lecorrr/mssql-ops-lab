@@ -1,59 +1,27 @@
 {
   "drill": "The primary loses the network to the other two, but not to everybody",
-  "day": "2026-12-24",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "events": [
-    "0.0 s: sql3, the primary, cannot reach sql1 and sql2 any more",
-    "8.0 s: a write made directly on sql3: refused (SQL Server error 20047: TDS server connection timed out)",
-    "26.8 s: sql2 is the primary",
-    "26.8 s: a write made directly on sql3: refused (SQL Server error 983: Unable to access availability database 'service' because the databas)",
-    "27.3 s: sql3 has its network again",
-    "79.4 s: all three replicas have everything again",
-    "98.9 s: checked: what changes now shows on the website, and nothing is missing there"
+    "0.0 s: sql2, the primary, cannot reach sql1 and sql3 any more",
+    "8.0 s: a write made directly on sql2: refused (SQL Server error 20047: TDS server connection timed out)",
+    "24.4 s: sql1 is the primary",
+    "24.4 s: a write made directly on sql2: refused (SQL Server error 983: Unable to access availability database 'service' because the databas)",
+    "24.5 s: sql2 has its network again",
+    "44.9 s: all three replicas have everything again",
+    "100.2 s: checked: what changes now shows on the website, and nothing is missing there"
   ],
   "notes": [
-    "from -0.0 s on nobody could sell for 46.2 s"
+    "from -0.0 s on nobody could sell for 40.9 s"
   ],
   "runs": [
     {
-      "until a new primary answered, s": 28.1,
-      "until all three replicas had everything again, s": 75.1,
-      "sales confirmed": 932,
+      "until a new primary answered, s": 24.4,
+      "until all three replicas had everything again, s": 44.9,
+      "sales confirmed": 400,
       "of them lost": 0,
-      "nobody could sell for, s": 44.6,
-      "confirmations that got lost with the connection, but not the sale": 1
-    },
-    {
-      "until a new primary answered, s": 29.6,
-      "until all three replicas had everything again, s": 79.4,
-      "sales confirmed": 963,
-      "of them lost": 0,
-      "nobody could sell for, s": 47.2,
+      "nobody could sell for, s": 40.9,
       "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 26.0,
-      "until all three replicas had everything again, s": 50.4,
-      "sales confirmed": 537,
-      "of them lost": 0,
-      "nobody could sell for, s": 43.8,
-      "confirmations that got lost with the connection, but not the sale": 0
-    },
-    {
-      "until a new primary answered, s": 26.8,
-      "until all three replicas had everything again, s": 79.4,
-      "sales confirmed": 988,
-      "of them lost": 0,
-      "nobody could sell for, s": 46.2,
-      "confirmations that got lost with the connection, but not the sale": 1
-    },
-    {
-      "until a new primary answered, s": 28.6,
-      "until all three replicas had everything again, s": 62.8,
-      "sales confirmed": 709,
-      "of them lost": 0,
-      "nobody could sell for, s": 48.3,
-      "confirmations that got lost with the connection, but not the sale": 1
     }
   ]
 }

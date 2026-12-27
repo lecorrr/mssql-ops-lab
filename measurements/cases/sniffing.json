@@ -1,34 +1,34 @@
 {
   "case": "Fast yesterday, slow today. One plan for all customers, made for whoever came first",
-  "day": "2026-12-24",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "costs": {
     "everybody who pays at the till, nine receipts out of ten": {
-      "ms": 49.4,
-      "pages": 6680
+      "ms": 20.6,
+      "pages": 6683
     },
     "the same, with a plan that was made for a small company": {
-      "ms": 879.5,
-      "pages": 774090
+      "ms": 331.4,
+      "pages": 712171
     },
     "the same, with the old plan forced": {
-      "ms": 49.4,
-      "pages": 6680
+      "ms": 19.5,
+      "pages": 6683
     },
     "a small company, which gets that plan too": {
-      "ms": 41.6,
-      "pages": 6680
+      "ms": 13.9,
+      "pages": 6683
     },
     "everybody, when each customer gets a plan of their own": {
-      "ms": 52.9,
-      "pages": 6743
+      "ms": 22.5,
+      "pages": 6746
     },
     "the small company, when each gets a plan of their own": {
-      "ms": 3.2,
-      "pages": 186
+      "ms": 1.4,
+      "pages": 162
     }
   },
   "facts": {
-    "perf.ShowRegressedQueries says": "query 112 took 50.4 ms before and 757.1 ms since then, and has another plan"
+    "perf.ShowRegressedQueries says": "query 112 took 20.2 ms before and 281.8 ms since then, and has another plan"
   }
 }

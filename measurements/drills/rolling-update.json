@@ -1,51 +1,39 @@
 {
   "drill": "Another build of SQL Server on all four servers during working hours, and the way back to the first one",
-  "day": "2026-12-24",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "events": [
-    "0.0 s: the update to 16.0.4315.2-1 begins",
-    "15.2 s: both databases have a fresh backup",
-    "118.1 s: sql4 is done",
-    "244.9 s: sql1 is done and has everything again",
-    "365.2 s: sql2 is done and has everything again",
-    "388.3 s: sql1 is the primary now",
-    "539.4 s: sql3 is done, and it was the last one",
-    "539.5 s: all four servers have the other build",
-    "558.4 s: both databases have a fresh backup",
-    "660.0 s: sql4 is done",
-    "777.4 s: sql2 is done and has everything again",
-    "900.0 s: sql3 is done and has everything again",
-    "923.8 s: sql2 is the primary now",
-    "1059.7 s: sql1 is done, and it was the last one",
-    "1059.8 s: all four servers run 16.0.4335.5-4 again",
-    "1059.8 s: all three replicas have everything again",
-    "1071.3 s: checked: what changes now shows on the website, and nothing is missing there"
+    "0.0 s: the update to 16.0.4335.5-4 begins",
+    "5.2 s: both databases have a fresh backup",
+    "35.9 s: sql4 is done",
+    "95.0 s: sql2 is done and has everything again",
+    "144.1 s: sql3 is done and has everything again",
+    "162.7 s: sql2 is the primary now",
+    "234.7 s: sql1 is done, and it was the last one",
+    "234.7 s: all four servers have the other build",
+    "240.6 s: both databases have a fresh backup",
+    "272.0 s: sql4 is done",
+    "324.9 s: sql1 is done and has everything again",
+    "378.8 s: sql3 is done and has everything again",
+    "397.4 s: sql1 is the primary now",
+    "468.5 s: sql2 is done, and it was the last one",
+    "468.5 s: all four servers run 16.0.4315.2-1 again",
+    "468.5 s: all three replicas have everything again",
+    "483.7 s: checked: what changes now shows on the website, and nothing is missing there"
   ],
   "notes": [
-    "from 369.6 s on nobody could sell for 23.9 s",
-    "from 715.7 s on nobody could sell for 1.1 s",
-    "from 845.6 s on nobody could sell for 1.1 s",
-    "from 847.2 s on nobody could sell for 1.2 s",
-    "from 903.6 s on nobody could sell for 24.7 s",
-    "from 942.4 s on nobody could sell for 1.2 s",
-    "from 962.0 s on nobody could sell for 1.2 s",
-    "from 988.9 s on nobody could sell for 1.0 s",
-    "from 999.6 s on nobody could sell for 1.2 s",
-    "from 1036.1 s on nobody could sell for 1.0 s",
-    "from 1038.4 s on nobody could sell for 1.2 s",
-    "from 1048.0 s on nobody could sell for 1.2 s",
-    "from 1049.1 s on nobody could sell for 1.2 s",
-    "from 1058.9 s on nobody could sell for 1.4 s"
+    "from 146.8 s on nobody could sell for 21.0 s",
+    "from 381.4 s on nobody could sell for 21.1 s"
   ],
   "runs": [
     {
-      "until all four servers had the other build, s": 539.5,
-      "until all of them were back, s": 520.3,
-      "until all three replicas had everything again, s": 1059.8,
-      "sales confirmed": 12692,
+      "until all four servers had the other build, s": 234.7,
+      "until all of them were back, s": 233.8,
+      "until all three replicas had everything again, s": 468.5,
+      "sales confirmed": 8824,
       "of them lost": 0,
-      "nobody could sell for, s": 62.6,
-      "confirmations that got lost with the connection, but not the sale": 2
+      "nobody could sell for, s": 42.2,
+      "confirmations that got lost with the connection, but not the sale": 0
     }
   ]
 }
