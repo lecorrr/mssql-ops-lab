@@ -85,7 +85,7 @@ jobs:
           make status || true
           for server in sql1 sql2 sql3 sql4; do
             echo "::group::$server"
-            docker compose exec -T "$server" journalctl --no-pager --lines 200 || true
+            docker compose exec -T "$server" journalctl --all --no-pager --lines 200 || true
             echo "::endgroup::"
           done
       - name: Remove it, and look whether anything is left
