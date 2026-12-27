@@ -60,15 +60,21 @@ def test_value_wants_exactly_one_row(session: sql.Session) -> None:
 def test_ctrl_c_ends_a_statement_here_and_on_the_server(session: sql.Session, work: str) -> None:
     name = f"interrupted {uuid.uuid4().hex[:8]}"
     program = f"""
+import signal
 from opslab import sql
+# Below a script in the background nobody hears Ctrl+C.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 with sql.connect({lab.RECOVERY.name!r}, name={name!r}) as session:
     session.run("DECLARE @Number bigint = 0; WHILE 1 = 1 BEGIN {work}; END")
 """
     works = "SELECT COUNT(*) AS n FROM sys.dm_exec_sessions WHERE program_name = %s AND status = 'running'"
     with subprocess.Popen([sys.executable, "-c", program], stderr=subprocess.PIPE, text=True) as running:
-        monitoring.wait_for("the statement", lambda: session.value(works, (name,)) == 1, timeout_s=10, every_s=0.2)
-        running.send_signal(signal.SIGINT)
-        _, errors = running.communicate(timeout=5)
+        try:
+            monitoring.wait_for("the statement", lambda: session.value(works, (name,)) == 1, timeout_s=10, every_s=0.2)
+            running.send_signal(signal.SIGINT)
+            _, errors = running.communicate(timeout=5)
+        finally:
+            running.kill()  # Or the end of the block would wait for a program that has not listened.
     assert errors.splitlines()[-1] == "KeyboardInterrupt"
     assert "Exception ignored" not in errors
     monitoring.wait_for("its end", lambda: session.value(works, (name,)) == 0, timeout_s=10, every_s=0.2)

@@ -4,6 +4,7 @@ import contextlib
 import signal
 import socket
 import threading
+from collections.abc import Iterator
 from types import SimpleNamespace
 
 import pymssql
@@ -73,10 +74,21 @@ def test_a_connection_that_dies_at_the_end_of_the_login_is_an_error_like_any_oth
     assert error.value.number == 20017
 
 
+@pytest.fixture
+def ctrl_c() -> Iterator[None]:
+    """A script that starts the tests in the background makes everything below it deaf to Ctrl+C."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
+@pytest.mark.usefixtures("ctrl_c")
 def test_an_interrupted_statement_is_hung_up() -> None:
     """The driver waits in C, and loses what is raised in its callback. `make up` went on for five minutes that way."""
     ours, theirs = socket.socketpair()
     ours.settimeout(5)
+    hung_up, closed = threading.Event(), threading.Event()
+    too_early: list[bool] = []
 
     class Cursor:
         description = None
@@ -84,11 +96,23 @@ def test_an_interrupted_statement_is_hung_up() -> None:
         def execute(self, _: str) -> None:
             with contextlib.suppress(KeyboardInterrupt):  # as the driver does it
                 signal.pthread_kill(threading.main_thread().ident or 0, signal.SIGINT)
-            assert ours.recv(1) == b"", "nobody has hung up"
+            if ours.recv(1) == b"":
+                hung_up.set()
+            too_early.append(closed.wait(0.2))  # The driver is still at work here.
             raise pymssql.OperationalError(20004, b"Read from the server failed")
 
     connection = SimpleNamespace(
-        cursor=lambda: contextlib.nullcontext(Cursor()), _conn=SimpleNamespace(set_msghandler=lambda _: None)
+        cursor=lambda: contextlib.nullcontext(Cursor()),
+        close=closed.set,
+        _conn=SimpleNamespace(set_msghandler=lambda _: None),
     )
-    with ours, theirs, pytest.raises(KeyboardInterrupt):
-        sql.Session(connection, ours.fileno()).run("WAITFOR DELAY '01:00:00'")
+    with (
+        ours,
+        theirs,
+        pytest.raises(KeyboardInterrupt),
+        contextlib.closing(sql.Session(connection, ours.fileno())) as session,
+    ):
+        session.run("WAITFOR DELAY '01:00:00'")
+    assert hung_up.is_set()
+    assert closed.is_set()
+    assert too_early == [False]

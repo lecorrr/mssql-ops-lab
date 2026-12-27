@@ -47,6 +47,7 @@ class Session:
     def __init__(self, connection: Any, descriptor: int) -> None:
         self._connection = connection
         self._descriptor = descriptor
+        self._asking = threading.Lock()
         self.messages: list[str] = []
         connection._conn.set_msghandler(self._keep_message)
 
@@ -62,9 +63,8 @@ class Session:
         # Ctrl+C is an exception in the main thread. If that one waited, it would come up after the statement, or in
         # _keep_message, and the driver throws away what is raised there. So another thread waits.
         with ThreadPoolExecutor(max_workers=1) as waiter:
-            answer = waiter.submit(self._ask, statement, parameters)
             try:
-                return answer.result()
+                return waiter.submit(self._ask, statement, parameters).result()
             except KeyboardInterrupt:
                 self._hang_up()
                 raise
@@ -75,7 +75,7 @@ class Session:
             line.shutdown(socket.SHUT_RDWR)  # An error means that it was dead already.
 
     def _ask(self, statement: str, parameters: Sequence[Value]) -> list[Row]:
-        with self._connection.cursor() as cursor:
+        with self._asking, self._connection.cursor() as cursor:
             try:
                 # Without parameters there has to be no second argument at all. The driver takes None for one that is
                 # NULL, and writes it wherever the statement has a %s of its own.
@@ -89,6 +89,11 @@ class Session:
                         return found
             except pymssql.Error as error:
                 raise _translate(error) from error
+
+    def close(self) -> None:
+        # After a Ctrl+C the other thread may still be in the driver, which crashes if its connection goes away.
+        with self._asking:
+            self._connection.close()
 
     def run(self, statement: str, parameters: Sequence[Value] = ()) -> None:
         self.rows(statement, parameters)
@@ -158,7 +163,5 @@ def connect(  # noqa: PLR0913 - what a connection string has
     except (pymssql.Error, _mssql.MSSQLException) as error:
         # The second kind is the driver's own. It lets that out if the connection dies at the very end of the login.
         raise _translate(error) from error
-    try:
-        yield Session(connection, _LINE.descriptor)
-    finally:
-        connection.close()
+    with contextlib.closing(Session(connection, _LINE.descriptor)) as session:
+        yield session
