@@ -146,6 +146,20 @@ Measured on 2026-12-25 with 4 threads, 16 GiB of memory. The middle one of 3 run
 The computer itself stays on in this drill, so what was on its way to the disk still gets there. That a commit is not
 confirmed before it is really on the disk is a promise of SQL Server and of the disk, and this does not test it.
 
+## What stands in front of the agent
+
+The agent that connects SQL Server with the cluster is Microsoft's, just as the package brings it. Two of its mistakes
+can cost an outage, and both are in what it asks the cluster and what it tells it. For that it calls two commands, and
+`/usr/local/sbin` comes first in its PATH. So two small scripts stand there in front of them:
+
+| Command | What goes wrong without the script | What the script does |
+|---|---|---|
+| `crm_resource --locate`: who is the primary? | For a second after a dead primary has come back there are two names, and the agent takes the new primary offline: [two primaries for a second](postmortems/26-two-primaries-for-a-second.md) | Asks again until there is one name, for up to ten seconds |
+| `crm_master`: how good would this server be as the primary? | A server that is behind gets as many points as one that has everything. If only these two are left there may never be a primary again: [the wrong one first](postmortems/27-the-wrong-one-first.md) | Gives five points instead of ten to one that is behind |
+
+Everything else goes through as it is. `make test-lab` finds out whether a new version of the agent or of Pacemaker
+still asks in this way.
+
 ## What is missing here: fencing
 
 A cluster for real data needs a way to switch off a server that does not answer: through its power supply, its

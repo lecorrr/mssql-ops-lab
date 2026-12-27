@@ -39,13 +39,14 @@
     group: root
     mode: "0755"
 
-- name: Let the agent ask again while the cluster names two primaries
+- name: Stand in front of the two commands that Microsoft's agent gives the cluster
   ansible.builtin.copy:
-    src: crm_resource.sh
-    dest: /usr/local/sbin/crm_resource
+    src: "{{ item }}.sh"
+    dest: "/usr/local/sbin/{{ item }}"
     owner: root
     group: root
     mode: "0755"
+  loop: [crm_resource, crm_master]
 
 - name: Say what comes before the cluster at every boot, and what right after its start
   ansible.builtin.copy:

@@ -1,6 +1,7 @@
 """The availability group as an application sees it."""
 
 import re
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import uuid4
@@ -91,6 +92,30 @@ def test_a_server_that_lacks_something_does_not_become_the_primary(monkeypatch: 
         group.resume(behind)
     assert group.primary() == primary
     group.wait_until_synchronized(lab.GROUP_DATABASES, timeout_s=60)
+
+
+def test_a_server_that_is_behind_is_the_last_choice() -> None:
+    """The agent gives all secondaries the same points. When the primary was gone the cluster tried the one that was
+    behind first, and then there was no primary for good.
+    """
+    primary = group.primary()
+    behind = next(replica.name for replica in reversed(lab.REPLICAS) if replica.name != primary)
+
+    def wait_for_points(points: int) -> None:
+        """The next health check gives them, and that is up to 17 seconds away."""
+        until = time.monotonic() + 40
+        ask = f"attrd_updater --name master-ag_cluster --query --node {behind}"
+        while f'value="{points}"' not in (answer := shell.on_server(behind, ask)):
+            assert time.monotonic() < until, answer
+            time.sleep(1)
+
+    group.suspend(behind)
+    try:
+        wait_for_points(5)
+    finally:
+        group.resume(behind)
+    group.wait_until_synchronized(lab.GROUP_DATABASES, timeout_s=60)
+    wait_for_points(10)
 
 
 @pytest.mark.parametrize("server", [replica.name for replica in lab.REPLICAS])

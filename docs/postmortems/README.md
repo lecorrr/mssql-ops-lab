@@ -32,3 +32,4 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [24 The website that waited](24-the-website-that-waited.md) | A website that shows no change of any order, as long as one of three servers is missing |
 | [25 The clock that ran too fast](25-the-clock-that-ran-too-fast.md) | Ten seconds that take six, and a restore that ends a little earlier than it was told to, without an error |
 | [26 Two primaries for a second](26-two-primaries-for-a-second.md) | After some power cuts a second outage, at the moment when the server that had died comes back |
+| [27 The wrong one first](27-the-wrong-one-first.md) | No primary, without an end, if one server is behind when the next one dies |

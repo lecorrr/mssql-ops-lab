@@ -38,6 +38,8 @@ uv run opslab shell sql1 "pcs resource cleanup ag_cluster-clone"
 
 - **One server says "not running" or "Did not find AG row", and the others "not synchronized" or "Not enough
   replicas":** somebody has dropped the group on the first one. See below.
+- **One server says "not synchronized", another one "Not enough replicas", and the third is gone:** the two that are
+  left take turns, and that does not end by itself. [See below](#two-servers-take-turns).
 - **One server is "Stopped" and has a fail count:** its health check has failed, and the cluster leaves it alone for a
   minute. If that is true of all three, wait for that minute, or use the command above.
 - **Nothing of this:** the cluster's own log says what it has ordered, what came of it, and why it does not go on. Lines
@@ -63,6 +65,28 @@ uv run opslab shell sql1 "pcs resource clear ag_cluster-clone"
 
 - **The two others are "suspended" or "not synchronizing":** [replica-not-synchronized](replica-not-synchronized.md). As
   soon as one of them has everything, people can work.
+
+## Two servers take turns
+
+One of them has everything and the other one is behind. While one has its turn, the other one is barred because it has
+just failed. Which one has everything? The primary that is gone counts as complete, too, but it is not there:
+
+```bash
+uv run opslab sql sql1 "SELECT R.replica_server_name AS server, MIN(CONVERT(int, D.is_failover_ready)) AS complete FROM sys.dm_hadr_database_replica_cluster_states AS D INNER JOIN sys.availability_replicas AS R ON R.replica_id = D.replica_id GROUP BY R.replica_server_name"
+```
+
+Tell the cluster to take that one, and lift both bars at the same moment. Here it is `sql1`:
+
+```bash
+uv run opslab shell sql1 "pcs resource move ag_cluster-clone sql1 --master && pcs resource cleanup ag_cluster-clone"
+```
+
+It is the primary after about half a minute. Then take the order back, or it pulls the primary to that server again
+after the next failover:
+
+```bash
+uv run opslab shell sql1 "pcs resource clear ag_cluster-clone"
+```
 
 ## Somebody has dropped the group
 

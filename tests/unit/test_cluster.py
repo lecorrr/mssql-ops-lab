@@ -1,6 +1,7 @@
 """What the cluster is asked, and in which order. Its answers come from the real one in tests/lab."""
 
 import os
+import re
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -98,7 +99,7 @@ def test_the_cluster_looks_again_even_if_the_work_fails(done: list[str]) -> None
 def _in_front_of(command: str, folder: Path, *arguments: str, **around: str) -> subprocess.CompletedProcess[str]:
     """Runs the script that stands in front of a command of the cluster. What it calls and reads is in the folder."""
     script = (FILES / f"{command}.sh").read_text(encoding="utf-8")
-    here = script.replace("/usr/sbin/", f"{folder}/")
+    here = re.sub(r"/(usr/sbin|opt/mssql-tools18/bin|var/opt/mssql/secrets)/", f"{folder}/", script)
     for name, content in {"script": here, **{name: f"#!/bin/bash\n{what}\n" for name, what in around.items()}}.items():
         (folder / name).write_text(content, encoding="utf-8")
         (folder / name).chmod(0o755)
@@ -144,3 +145,24 @@ def test_every_other_question_goes_straight_to_the_cluster(tmp_path: Path) -> No
 
 def test_an_error_of_the_cluster_stays_one(tmp_path: Path) -> None:
     assert _ask(tmp_path, [], "-r", "ag_cluster", "--locate") == (1, "", 1)
+
+
+@pytest.mark.parametrize(
+    ("the_agent_says", "sql_server_says", "the_cluster_hears"),
+    [
+        ("10", "echo '          0'", "10"),
+        # With the same ten points as the others it can be the first that the cluster tries, and SQL Server refuses.
+        ("10", "echo '          2'", "5"),
+        # Without an answer nobody is taken for behind. The text of an error has numbers in it, too.
+        ("10", "echo 'Error 18456'; exit 1", "10"),
+        # The primary, and a server on which something has failed.
+        ("20", "echo '          2'", "20"),
+        ("-INFINITY", "echo '          2'", "-INFINITY"),
+    ],
+)
+def test_a_server_that_is_behind_gets_fewer_points(
+    the_agent_says: str, sql_server_says: str, the_cluster_hears: str, tmp_path: Path
+) -> None:
+    programs = {"crm_master": 'echo "$@"', "sqlcmd": sql_server_says, "passwd": ""}
+    done = _in_front_of("crm_master", tmp_path, "-v", the_agent_says, "-l", "reboot", **programs)
+    assert (done.returncode, done.stdout) == (0, f"-v {the_cluster_hears} -l reboot\n")

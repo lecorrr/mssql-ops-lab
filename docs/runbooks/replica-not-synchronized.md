@@ -2,8 +2,8 @@
 
 Alerts: `ReplicaNotSynchronized`, `ClusterActionFailed`
 
-The replica could not take over without losing work, so the cluster would not choose it. With one like this, one more
-problem stops everybody.
+The replica could not take over without losing work, so the cluster chooses it only if there is no other. With one like
+this, one more problem stops everybody.
 
 ## First
 
