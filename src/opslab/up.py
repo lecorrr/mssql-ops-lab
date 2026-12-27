@@ -55,8 +55,7 @@ def everything(scale: str) -> None:
         work()
         console.say(f"      {time.monotonic() - step_began:.0f} s")
     console.say(
-        f"\nThe lab is up after {(time.monotonic() - began) / 60:.0f} minutes."
-        " make status shows it, make verify checks it."
+        f"\nThe lab is up after {(time.monotonic() - began) / 60:.0f} min. make status shows it, make verify checks it."
     )
 
 
