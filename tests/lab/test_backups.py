@@ -180,10 +180,16 @@ def test_an_empty_list_does_not_empty_the_catalog(toolbox: sql.Session) -> None:
     assert error.value.number == 55042
 
 
-def test_the_drill_restores_checks_and_drops_the_copy(service_admin: sql.Session, toolbox: sql.Session) -> None:
+@pytest.fixture
+def _a_moment_to_choose(service_admin: sql.Session, toolbox: sql.Session) -> None:
+    """A drill needs a log that goes on after a full backup. How long after is only known to the second."""
     mark(service_admin)
-    toolbox.run("WAITFOR DELAY '00:00:01.500'")  # a full backup's end is only known to the second
+    toolbox.run("WAITFOR DELAY '00:00:01.500'")
     log_backup()
+
+
+@pytest.mark.usefixtures("_a_moment_to_choose")
+def test_the_drill_restores_checks_and_drops_the_copy(toolbox: sql.Session) -> None:
     toolbox.run("EXEC bak.RestoreDrill N'service'")
 
     drill = toolbox.rows("SELECT TOP (1) * FROM bak.Drill WHERE DatabaseName = N'service' ORDER BY DrillId DESC")[0]
@@ -285,18 +291,20 @@ def begins(toolbox: sql.Session, statement: str, copy: str) -> threading.Thread:
     who = f"restores {uuid.uuid4().hex[:8]}"
     # The files of an earlier copy would look like the beginning of this one.
     toolbox.run("IF DB_ID(%s) IS NOT NULL EXEC bak.DropCopy %s", (copy, copy))
+    errors: list[sql.SqlError] = []
 
     def work() -> None:
-        with (
-            sql.connect(lab.RECOVERY.name, "dba", name=who, timeout_s=300) as session,
-            contextlib.suppress(sql.SqlError),  # a test may cut it short
-        ):
-            session.run(statement)
+        with sql.connect(lab.RECOVERY.name, "dba", name=who, timeout_s=300) as session:
+            try:
+                session.run(statement)
+            except sql.SqlError as error:  # a test may cut it short
+                errors.append(error)
 
     thread = threading.Thread(target=work, name=who)
     thread.start()
     until = time.monotonic() + 60
     while not files_of(toolbox, copy):
+        assert thread.is_alive(), f"it ended before anybody saw it restore something: {errors}"
         assert time.monotonic() < until, "nobody began to restore it"
     return thread
 
@@ -352,6 +360,7 @@ def test_a_copy_whose_restore_was_cut_short_is_made_again(toolbox: sql.Session, 
     assert marks_in(toolbox, DELAYED, ["no such code"]) == set()  # it can be read
 
 
+@pytest.mark.usefixtures("_a_moment_to_choose")
 def test_a_drill_that_was_cut_short_proves_nothing(toolbox: sql.Session) -> None:
     """Its row was written at the beginning, without an error. So as far as anybody knew, the last drill had worked."""
     how_many = "SELECT COUNT(*) AS n FROM bak.Drill WHERE Error IS NULL"
