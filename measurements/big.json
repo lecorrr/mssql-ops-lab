@@ -1,73 +1,73 @@
 {
-  "day": "2026-12-25",
-  "computer": "4 threads, 16 GiB of memory",
+  "day": "2026-12-27",
+  "computer": "24 threads, 30 GiB of memory",
   "memory of the instance, GiB": 6.0,
-  "database, GiB": 18.6,
-  "rows": 70175376,
+  "database, GiB": 111.9,
+  "rows": 421052436,
   "compared": [
     {
       "task": "Throw away the oldest month",
       "usual": "DELETE, 200,000 rows at a time",
-      "usual_s": 86.8,
+      "usual_s": 937.8,
       "better": "TRUNCATE of its partition",
-      "better_s": 0.0,
+      "better_s": 0.3,
       "note": ""
     },
     {
       "task": "Rebuild an index while people work",
       "usual": "all of it",
-      "usual_s": 44.8,
+      "usual_s": 235.5,
       "better": "the month that still changes",
-      "better_s": 12.3,
+      "better_s": 51.7,
       "note": ""
     },
     {
       "task": "Statistics from every row",
       "usual": "all of them",
-      "usual_s": 14.6,
+      "usual_s": 10.0,
       "better": "the month that still changes",
-      "better_s": 1.6,
+      "better_s": 1.0,
       "note": ""
     },
     {
       "task": "Look for damage",
       "usual": "DBCC CHECKDB",
-      "usual_s": 90.2,
+      "usual_s": 156.2,
       "better": "WITH PHYSICAL_ONLY",
-      "better_s": 20.6,
+      "better_s": 61.5,
       "note": ""
     },
     {
       "task": "Look for damage every night",
       "usual": "DBCC CHECKDB",
-      "usual_s": 90.2,
+      "usual_s": 156.2,
       "better": "DBCC CHECKFILEGROUP of the month that still changes",
-      "better_s": 7.8,
+      "better_s": 17.0,
       "note": ""
     },
     {
       "task": "Full backup",
       "usual": "into one file",
-      "usual_s": 38.9,
+      "usual_s": 147.6,
       "better": "into four at the same time",
-      "better_s": 29.3,
+      "better_s": 184.1,
       "note": ""
     },
     {
       "task": "The backup of every night",
       "usual": "all of it",
-      "usual_s": 29.3,
+      "usual_s": 184.1,
       "better": "the month that still changes",
-      "better_s": 3.7,
+      "better_s": 25.0,
       "note": ""
     },
     {
       "task": "Restore, until people can work",
       "usual": "all of it",
-      "usual_s": 26.5,
+      "usual_s": 472.2,
       "better": "the month that still changes first",
-      "better_s": 5.6,
-      "note": "The other months followed within 163 s, while the current one was in use."
+      "better_s": 81.2,
+      "note": "The other months followed within 685 s, while the current one was in use."
     }
   ]
 }

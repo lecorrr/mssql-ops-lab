@@ -20,18 +20,18 @@ Everything is done twice: the way that everybody begins with, and the way that i
 <!-- measured: big -->
 | Task | The usual way | The way for a large database |
 | --- | --- | --- |
-| Throw away the oldest month | DELETE, 200,000 rows at a time: 87 s | TRUNCATE of its partition: 0.0 s |
-| Rebuild an index while people work | all of it: 45 s | the month that still changes: 12 s |
-| Statistics from every row | all of them: 15 s | the month that still changes: 1.6 s |
-| Look for damage | DBCC CHECKDB: 90 s | WITH PHYSICAL_ONLY: 21 s |
-| Look for damage every night | DBCC CHECKDB: 90 s | DBCC CHECKFILEGROUP of the month that still changes: 7.8 s |
-| Full backup | into one file: 39 s | into four at the same time: 29 s |
-| The backup of every night | all of it: 29 s | the month that still changes: 3.7 s |
-| Restore, until people can work | all of it: 26 s | the month that still changes first: 5.6 s |
+| Throw away the oldest month | DELETE, 200,000 rows at a time: 938 s | TRUNCATE of its partition: 0.3 s |
+| Rebuild an index while people work | all of it: 236 s | the month that still changes: 52 s |
+| Statistics from every row | all of them: 10 s | the month that still changes: 1.0 s |
+| Look for damage | DBCC CHECKDB: 156 s | WITH PHYSICAL_ONLY: 62 s |
+| Look for damage every night | DBCC CHECKDB: 156 s | DBCC CHECKFILEGROUP of the month that still changes: 17 s |
+| Full backup | into one file: 148 s | into four at the same time: 184 s |
+| The backup of every night | all of it: 184 s | the month that still changes: 25 s |
+| Restore, until people can work | all of it: 472 s | the month that still changes first: 81 s |
 
-- Restore, until people can work: The other months followed within 163 s, while the current one was in use.
+- Restore, until people can work: The other months followed within 685 s, while the current one was in use.
 
-70,175,376 rows, 19 GiB, on an instance with 6 GiB of memory. Measured on 2026-12-25 with 4 threads, 16 GiB of memory.
+421,052,436 rows, 112 GiB, on an instance with 6 GiB of memory. Measured on 2026-12-27 with 24 threads, 30 GiB of memory.
 <!-- end -->
 
 The times say little about another computer. How the two columns relate says more, and it changes with the size: the
