@@ -12,7 +12,7 @@ away:
 make big GB=120
 ```
 
-That needs twice as much free disk as it loads. `GB=20` is done in a quarter of an hour and shows the same.
+That needs twice as much free disk as it loads. `GB=20` is done in a quarter of an hour and shows most of it.
 
 The database has one table with the movements of a year. Each month is a partition with a filegroup of its own.
 Everything is done twice: the way that everybody begins with, and the way that is left when that takes too long.
@@ -58,9 +58,11 @@ left one grows with the database, and most of the right one only with a month.
 
 ## Backups
 
-- **Into several files at the same time.** SQL Server reads and compresses with several threads then. The store limits
-  it, too: one file can have 10,000 pieces of at most 20 MB, so with S3 a backup above 200 GB *has* to go into several
-  files.
+- **Into several files at the same time, if that is faster.** It is when the backup waits for one stream: with a store
+  behind a network, or with a disk for each file. Here all of them are on one disk. With 4 threads and 19 GiB, four
+  files with larger buffers took 29 s instead of 39 s. With 24 threads and 112 GiB they took 184 s instead of 148 s. So
+  it has to be measured. The store sets a limit of its own: one file can have 10,000 pieces of at most 20 MB, so with S3
+  a backup above 200 GB *has* to go into several files.
 - **What is finished is saved once.** A month that is over becomes `READ_ONLY`. After one backup of it, the nightly one
   only has to have the filegroups that still change (`READ_WRITE_FILEGROUPS`).
 - **Without filegroups there are differential backups.** They have what has changed since the last full one, wherever
@@ -73,8 +75,8 @@ left one grows with the database, and most of the right one only with a month.
 With filegroups the current month comes first, and people work with it while the others follow
 (`RESTORE … WITH PARTIAL`). It asks for some practice:
 
-- It has its price. All the other months together take several times as long as everything at once would have, because
-  each of them is a restore of its own and reads the same backup from the beginning.
+- It has its price. Each of the other months is a restore of its own and reads the same backup from the beginning. With
+  19 GiB all of them together took 163 s, and everything at once 26 s.
 - The finished months have to be `READ_ONLY`, or they need every log backup since.
 - As long as months are missing, SQL Server has to know *before* it runs a query that it does not need them. A
   comparison with a date that is written as text fails with error 679. With a value of the right type, or with
