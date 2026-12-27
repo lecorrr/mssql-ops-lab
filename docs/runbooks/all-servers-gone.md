@@ -47,7 +47,7 @@ databases that no server has, it refuses: from then on the newest backups would 
 - Check that the totals agree: `uv run opslab verify`
 
 Drill: `uv run opslab drill all-lost`. Here nearly all the time goes into the installation, because the databases have
-less than a gigabyte. With 100 GB it would be the other way round.
+less than a gigabyte. With a hundred, and a store in another building, it would be the other way round.
 
 <!-- measured: drill all-lost -->
 | After | What happened |

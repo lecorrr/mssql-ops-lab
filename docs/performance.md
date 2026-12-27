@@ -27,8 +27,9 @@ uv run opslab case sniffing
 Each case restores the trade system's database from its backups to the recovery server, under another name. It measures,
 repairs, measures again, and throws the copy away. Nobody who works is slowed down.
 
-The copy fits into memory, so the times are those of the processor alone. The number of pages says more: it is the same
-on every computer, and if the database does not fit into memory, that is what the disk has to deliver. A page has 8 KB.
+The copy fits into memory, so the times are those of the processor alone. The number of pages says more: it hardly
+depends on the computer, and if the database does not fit into memory, that is what the disk has to deliver. A page has
+8 KB.
 
 ### An index is missing
 

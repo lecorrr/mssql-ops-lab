@@ -1,18 +1,21 @@
 # Large databases
 
-With half a gigabyte every command is fast. With a hundred gigabytes the same commands take hours, and with a thousand
-the night is over before the backup is. What helps is always the same: **do not touch what has not changed.** For that
-the database has to be cut into pieces, and that is decided when its tables are made.
+With half a gigabyte every command is fast. With a hundred the same commands take minutes, and for that long they keep
+the disk busy that people work on. With some thousand the night is over before they are. What helps is always the same:
+**do not touch what has not changed.** For that the database has to be cut into pieces, and that is decided when its
+tables are made.
 
 The lab's own databases are small. For this page a larger one is made on an instance of its own, measured and thrown
 away:
 
 ```bash
-uv run opslab big --gb 20
+make big GB=120
 ```
 
-It has one table with the movements of a year. Each month is a partition with a filegroup of its own. Everything is done
-twice: the way that everybody begins with, and the way that is left when that takes too long.
+That needs twice as much free disk as it loads. `GB=20` is done in a quarter of an hour and shows the same.
+
+The database has one table with the movements of a year. Each month is a partition with a filegroup of its own.
+Everything is done twice: the way that everybody begins with, and the way that is left when that takes too long.
 
 <!-- measured: big -->
 | Task | The usual way | The way for a large database |
@@ -32,8 +35,7 @@ twice: the way that everybody begins with, and the way that is left when that ta
 <!-- end -->
 
 The times say little about another computer. How the two columns relate says more, and it changes with the size: the
-left one grows with the database, and the right one with a month. **This is not a hundred gigabytes.** That much did not
-fit onto the disk on which it was measured. With a larger disk, `--gb 150` does the same.
+left one grows with the database, and most of the right one only with a month.
 
 ## Loading and throwing away
 
