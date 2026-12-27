@@ -39,7 +39,7 @@ them is looked up in the database. `make drill NAME=power-cut` does it again on 
 <!-- end -->
 
 Each of them has a page in [docs/runbooks/](docs/runbooks/README.md), and so has each alert. What went wrong while this
-was built is in twenty-seven short [postmortems](docs/postmortems/README.md).
+was built is in twenty-eight short [postmortems](docs/postmortems/README.md).
 
 ## What is in it
 

@@ -28,6 +28,7 @@ uv run opslab sql sql4 "SELECT TOP (5) time, comments FROM distribution.dbo.MSlo
 |---|---|
 | The group has failed over a minute ago | Wait. The agent that reads the log tries again once a minute |
 | "Replicated transactions are waiting for next Log backup or for mirroring partner to catch up" | A replica is missing, and trace flag 1448 is not on. See below |
+| "The database is not published", error 18757 | Somebody has opened the database on another server without `KEEP_REPLICATION`, and SQL Server has thrown the publication away: [how that happens](../postmortems/28-the-drill-that-passed-by-luck.md). Start again, see below |
 | "The publisher is inactive", error 54057 | The distributor has been made anew, and nobody told it that the replicas are allowed to publish. Start again, see below |
 | There are no agents at all, and no errors | A server has been replaced, and the distributor has forgotten the publication together with the old one: [how that happens](../postmortems/04-the-forgotten-publication.md). Start again, see below |
 | A row was not found at the subscriber | Somebody has changed the website's copy. Start again, see below |

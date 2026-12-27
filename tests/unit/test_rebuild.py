@@ -96,7 +96,7 @@ def test_the_old_cluster_is_off_before_a_database_is_dropped(monkeypatch: pytest
 
 OPEN, CLOSED = "ONLINE", "RESTORING"
 DROP = f"DROP AVAILABILITY GROUP {lab.GROUP}"
-OPEN_BOTH = [f"RESTORE DATABASE [{name}] WITH RECOVERY" for name in NAMES]
+OPEN_BOTH = [f"RESTORE DATABASE [{name}] WITH RECOVERY, KEEP_REPLICATION" for name in NAMES]
 
 
 def _last_server(

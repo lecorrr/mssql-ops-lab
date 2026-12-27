@@ -33,3 +33,4 @@ it happened, and which test, alert or guard keeps it from coming back.
 | [25 The clock that ran too fast](25-the-clock-that-ran-too-fast.md) | Ten seconds that take six, and a restore that ends a little earlier than it was told to, without an error |
 | [26 Two primaries for a second](26-two-primaries-for-a-second.md) | After some power cuts a second outage, at the moment when the server that had died comes back |
 | [27 The wrong one first](27-the-wrong-one-first.md) | No primary, without an end, if one server is behind when the next one dies |
+| [28 The drill that passed by luck](28-the-drill-that-passed-by-luck.md) | A website that shows old states for good, after one of three servers had to work alone |

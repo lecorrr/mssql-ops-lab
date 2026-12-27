@@ -62,6 +62,8 @@ jobs:
         run: make drill NAME=power-cut
       - name: Cut the primary off from the others
         run: make drill NAME=cut-off
+      - name: Lose two of the three, and let the last one go on alone
+        run: make drill NAME=two-down
       - name: Undo an UPDATE without a WHERE
         run: make drill NAME=bad-update
       - name: Damage a page on the disk

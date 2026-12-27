@@ -70,7 +70,8 @@ def go_on_alone(server: str, *, accept_loss: bool = False) -> list[str]:
             # ALTER DATABASE ... SET HADR OFF does nothing here, and says so only in a message. This works.
             session.run(f"DROP AVAILABILITY GROUP {lab.GROUP}")
         for name in [name for name, state in states.items() if name in copies or state == "RESTORING"]:
-            session.run(f"RESTORE DATABASE [{name}] WITH RECOVERY")
+            # Without the second word SQL Server throws the publication for the website away, unless it was made here.
+            session.run(f"RESTORE DATABASE [{name}] WITH RECOVERY, KEEP_REPLICATION")
     take_address(server)
     return sorted(states)
 
