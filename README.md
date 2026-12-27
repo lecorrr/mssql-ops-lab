@@ -81,8 +81,8 @@ its backups and logs it grows, so it asks for 30. Both are checked before anythi
 make up
 ```
 
-The first time this downloads 2.5 GB and takes about a quarter of an hour. If something interrupts it, the same command
-goes on where it was.
+The first time this downloads 2.5 GB. All in all that took 6 minutes on a desktop with 24 threads, and 12 on a machine
+with 4. If something interrupts it, the same command goes on where it was.
 
 ```bash
 make verify
