@@ -56,6 +56,8 @@ def memory_mb() -> int:
 def run(gigabytes: float, tell: Callable[[str], object], *, keep: bool = False) -> list[Comparison]:
     if problem := room.shortage(room.available_memory(), memory_mb() * 1024**2):
         raise LabError(f"{problem} Or stop the lab for as long as this takes: make stop")
+    # What a power cut has left of an earlier run takes the room that this one needs.
+    servers.destroy([lab.BIG.name])
     # The data, two compressed backups, the log and tempdb.
     room.check_disk(gigabytes * 2 + 8, room.docker_folder())
     vault.create()
@@ -90,7 +92,8 @@ def _load(gigabytes: float) -> tuple[int, float]:
         for month in MONTHS
     )
     with sql.connect(lab.BIG.name, timeout_s=3600) as session:
-        session.run(f"DROP DATABASE IF EXISTS {DATABASE}")  # from a run that was told to keep it
+        # Somebody may have thrown away only the container, and not its disks.
+        session.run(f"DROP DATABASE IF EXISTS {DATABASE}")
         session.run(
             f"CREATE DATABASE {DATABASE}"
             f" ON PRIMARY (NAME = {DATABASE}, FILENAME = N'/sql/data/{DATABASE}.mdf', SIZE = 64MB), {files}"

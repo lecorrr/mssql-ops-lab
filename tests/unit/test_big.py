@@ -26,7 +26,8 @@ def test_a_server_that_could_not_be_installed_goes_away_too(monkeypatch: pytest.
     monkeypatch.setattr(install, "run", installed)
     with pytest.raises(LabError, match="no packages"):
         big.run(20, lambda _: None, keep=keep)
-    assert steps == ["48 GiB of disk", "start big", *([] if keep else ["destroy big"])]
+    # The first time for what a power cut may have left. It can be as large as all that is needed now.
+    assert steps == ["destroy big", "48 GiB of disk", "start big", *([] if keep else ["destroy big"])]
 
 
 def test_nobody_waits_for_a_month_that_is_half_full(monkeypatch: pytest.MonkeyPatch) -> None:
