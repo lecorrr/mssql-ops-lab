@@ -111,6 +111,34 @@ def test_only_a_server_without_a_primary_closes_its_databases_before_the_cluster
     assert shell.on_server(server, before).strip() == "Nothing to do"
 
 
+def test_a_primary_that_comes_back_does_not_count_beside_the_new_one() -> None:
+    """For a second the cluster knows it as what it was. If the agent on the new primary hears two names, it takes that
+    one offline, and one power cut is two outages.
+
+    This asks the agent's own question, of a copy of the cluster's state that has an old record and then loses it.
+    """
+    primary = group.primary()
+    back = next(replica.name for replica in lab.REPLICAS if replica.name != primary)
+    answers = shell.on_server(
+        primary,
+        rf"""
+        cd "$(mktemp --directory)"
+        cibadmin --query >later.xml
+        crm_simulate --xml-file later.xml --op-inject ag_cluster_promote_0@{back}=0 --save-output now.xml >/dev/null
+        question=$(grep --max-count 1 'local current_master=' /usr/lib/ocf/resource.d/mssql/ag)
+        ask() {{ eval "$question"; echo $current_master; }}
+        export OCF_RESOURCE_INSTANCE=ag_cluster CIB_file=$PWD/now.xml
+        PATH=/usr/sbin:/usr/bin ask
+        (sleep 1; mv later.xml now.xml) &
+        PATH=$(tr '\0' '\n' </proc/$(pidof pacemaker-execd)/environ | sed --quiet 's/^PATH=//p') ask
+        wait
+        rm -r "$PWD"
+        """,
+    )
+    at_first, a_second_later = answers.splitlines()
+    assert (set(at_first.split()), a_second_later) == ({primary, back}, primary)
+
+
 @contextmanager
 def _in_the_group(name: str) -> Iterator[None]:
     """A new, empty database on the primary. Without a backup the group would not take it."""

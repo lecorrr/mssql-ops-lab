@@ -1,9 +1,18 @@
 """What the cluster is asked, and in which order. Its answers come from the real one in tests/lab."""
 
+import os
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path
+
 import pytest
 
 from opslab import cluster, group, lab, shell
 from opslab.errors import LabError
+
+FILES = lab.ROOT / "infra/ansible/roles/cluster/files"
+ONE = "resource ag_cluster is running on: sql1\nresource ag_cluster is running on: sql3 Promoted\n"
+TWO = "resource ag_cluster is running on: sql2 Promoted\nresource ag_cluster is running on: sql3 Promoted\n"
 
 
 @pytest.fixture
@@ -84,3 +93,54 @@ def test_the_cluster_looks_again_even_if_the_work_fails(done: list[str]) -> None
     with pytest.raises(ZeroDivisionError), cluster.looking_away():
         raise ZeroDivisionError
     assert done[-1] == "pcs property set maintenance-mode=false"
+
+
+def _in_front_of(command: str, folder: Path, *arguments: str, **around: str) -> subprocess.CompletedProcess[str]:
+    """Runs the script that stands in front of a command of the cluster. What it calls and reads is in the folder."""
+    script = (FILES / f"{command}.sh").read_text(encoding="utf-8")
+    here = script.replace("/usr/sbin/", f"{folder}/")
+    for name, content in {"script": here, **{name: f"#!/bin/bash\n{what}\n" for name, what in around.items()}}.items():
+        (folder / name).write_text(content, encoding="utf-8")
+        (folder / name).chmod(0o755)
+    path = {"PATH": f"{folder}:{os.environ['PATH']}"}
+    return subprocess.run([folder / "script", *arguments], env=path, capture_output=True, text=True, check=False)
+
+
+def _ask(folder: Path, answers: Sequence[str], *question: str) -> tuple[int, str, int]:
+    """What the agent asks. The cluster gives these answers one after the other, and then an error.
+
+    Returns the exit code, the answer, and how often the cluster was asked.
+    """
+    for number, answer in enumerate(answers, 1):
+        (folder / str(number)).write_text(answer, encoding="utf-8")
+    cluster_itself = f'cd {folder}; echo "$@" >>asked; cat "$(wc --lines <asked)"'
+    done = _in_front_of("crm_resource", folder, *question, crm_resource=cluster_itself, sleep="true")
+    questions = (folder / "asked").read_text(encoding="utf-8").splitlines()
+    assert set(questions) == {" ".join(question)}
+    return done.returncode, done.stdout, len(questions)
+
+
+@pytest.mark.parametrize(
+    ("the_cluster_says", "the_agent_hears", "questions"),
+    [
+        ([ONE], ONE, 1),
+        # In the second after a dead primary has come back.
+        ([TWO, TWO, ONE], ONE, 3),
+        # If it stays like that, it is so, and the agent has to do something.
+        ([TWO] * 20, TWO, 20),
+    ],
+)
+def test_the_agent_hears_of_two_primaries_only_if_they_stay(
+    the_cluster_says: list[str], the_agent_hears: str, questions: int, tmp_path: Path
+) -> None:
+    """It takes itself for the wrong one of two, and that is an outage."""
+    assert _ask(tmp_path, the_cluster_says, "-r", "ag_cluster", "--locate") == (0, the_agent_hears, questions)
+
+
+def test_every_other_question_goes_straight_to_the_cluster(tmp_path: Path) -> None:
+    """A move waits with the same command until the cluster has nothing to do, for up to two minutes."""
+    assert _ask(tmp_path, [TWO], "--wait", "--timeout=120s") == (0, TWO, 1)
+
+
+def test_an_error_of_the_cluster_stays_one(tmp_path: Path) -> None:
+    assert _ask(tmp_path, [], "-r", "ag_cluster", "--locate") == (1, "", 1)

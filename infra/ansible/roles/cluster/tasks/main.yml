@@ -39,6 +39,14 @@
     group: root
     mode: "0755"
 
+- name: Let the agent ask again while the cluster names two primaries
+  ansible.builtin.copy:
+    src: crm_resource.sh
+    dest: /usr/local/sbin/crm_resource
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Say what comes before the cluster at every boot, and what right after its start
   ansible.builtin.copy:
     src: "{{ item }}"

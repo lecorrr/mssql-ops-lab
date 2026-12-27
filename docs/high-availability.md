@@ -156,6 +156,10 @@ What protects the data in its place is the rule about the commit: a server that 
 is **not** protected is a program that reads from the old primary and believes it, or two servers with the same address
 for a few seconds. In production this setting would be a reason not to go live.
 
+Fencing also tidies up. A cluster that has switched a server off forgets what ran there. Without that a primary that
+comes back from the dead counts as one for another second, and Microsoft's agent stumbled over it: [two primaries for a
+second](postmortems/26-two-primaries-for-a-second.md).
+
 ## A replica is not a backup
 
 It applies a mistake as fast as everything else. Against that there is a copy that stays 30 minutes behind, and the
