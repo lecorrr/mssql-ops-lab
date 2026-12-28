@@ -112,7 +112,7 @@ services:
   # backup, locked or not. So they listen where only the store itself can hear them.
   s3:
     <<: *service
-    image: chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
     # The keys belong to you and nobody else may read them, so root copies them to memory for the user that the
     # store runs as. The image's own script then gives up root.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
